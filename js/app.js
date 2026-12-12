@@ -1,5 +1,6 @@
 import { LocalStore, SupabaseStore, uuid } from './store.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { t, tSeccion, tUnidad, getIdioma, setIdioma, IDIOMAS } from './i18n.js';
 
 // ------------------------------------------------------------ Constantes
 // Orden aproximado de un recorrido por el supermercado
@@ -9,7 +10,6 @@ export const SECCIONES = [
   'Droguería y limpieza', 'Otros',
 ];
 const UNIDADES = ['g', 'ml', 'ud'];
-const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const COMIDAS = ['comida', 'cena'];
 
 // ------------------------------------------------------------ Utilidades
@@ -29,7 +29,7 @@ function semanaInicial() {
   if (hoy.getDay() === 0 || hoy.getDay() === 6) lunes.setDate(lunes.getDate() + 7);
   return iso(lunes);
 }
-const mes = d => d.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '');
+const mes = d => t('meses')[d.getMonth()];
 function fmtSemana(s) {
   const a = fecha(s), b = fecha(addDias(s, 6));
   return a.getMonth() === b.getMonth()
@@ -38,7 +38,7 @@ function fmtSemana(s) {
 }
 
 function fmtCantidad(q, u) {
-  if (u === 'ud') return `${Math.ceil(q - 1e-9)} ud`;
+  if (u === 'ud') return `${Math.ceil(q - 1e-9)} ${tUnidad('ud')}`;
   const v = Math.ceil(q / 10 - 1e-9) * 10; // redondeo hacia arriba a 10 g/ml
   if (v >= 1000) return `${num(v / 1000)} ${u === 'g' ? 'kg' : 'l'}`;
   return `${v} ${u}`;
@@ -76,7 +76,7 @@ async function iniciarStore() {
       store = s;
       return;
     } catch (e) {
-      toast(`Sin conexión con Supabase: ${e.message}`);
+      toast(t('sinConexion', { m: e.message }));
     }
   }
   store = new LocalStore();
@@ -85,7 +85,7 @@ async function iniciarStore() {
 
 async function guardando(fn) {
   try { await fn(); }
-  catch (e) { console.error(e); toast(`No se pudo guardar: ${e.message}`); }
+  catch (e) { console.error(e); toast(t('noGuardar', { m: e.message })); }
 }
 
 // ------------------------------------------------------------ Router
@@ -95,6 +95,7 @@ function render() {
   const [ruta, arg] = (location.hash.slice(1) || 'menu').split('/');
   const v = vistas[ruta] || vistaMenu;
   $$('nav.tabs a').forEach(a => a.classList.toggle('activo', a.dataset.tab === (ruta === 'plato' ? 'platos' : ruta)));
+  $$('nav.tabs a').forEach(a => { a.querySelector('b').textContent = t(`tab.${a.dataset.tab}`); });
   $('#modo').textContent = store.tipo === 'supabase' ? '☁︎' : '';
   v($('#vista'), arg);
   window.scrollTo(0, 0);
@@ -106,9 +107,9 @@ function cabeceraSemana(titulo) {
     <header class="top">
       <h1>${titulo}</h1>
       <div class="semana">
-        <button class="icono" data-sem="-1" aria-label="Semana anterior">‹</button>
+        <button class="icono" data-sem="-1" aria-label="${t('semAnterior')}">‹</button>
         <span>${fmtSemana(semana)}</span>
-        <button class="icono" data-sem="1" aria-label="Semana siguiente">›</button>
+        <button class="icono" data-sem="1" aria-label="${t('semSiguiente')}">›</button>
       </div>
     </header>`;
 }
@@ -124,16 +125,16 @@ function vistaMenu(el) {
   const opciones = platosOrdenados().map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('');
   const hoy = iso(new Date());
   el.innerHTML = `
-    ${cabeceraSemana('Menú')}
+    ${cabeceraSemana(t('tab.menu'))}
     <main>
-      ${DIAS.map((dia, i) => {
+      ${t('dias').map((dia, i) => {
         const f = addDias(semana, i);
         return `
         <section class="tarjeta dia ${f === hoy ? 'hoy' : ''}">
           <h2>${dia} <small>${fecha(f).getDate()} ${mes(fecha(f))}</small></h2>
           ${COMIDAS.map(c => `
             <label class="fila">
-              <span class="etq">${c === 'comida' ? 'Comida' : 'Cena'}</span>
+              <span class="etq">${t(c)}</span>
               <select data-dia="${i + 1}" data-comida="${c}">
                 <option value="">—</option>${opciones}
               </select>
@@ -141,9 +142,9 @@ function vistaMenu(el) {
         </section>`;
       }).join('')}
       <div class="acciones">
-        <a class="boton primario" href="#lista">🛒 Ver lista de la compra</a>
-        <button class="boton" id="copiar">Copiar menú de la semana anterior</button>
-        <button class="boton peligro" id="vaciar">Vaciar esta semana</button>
+        <a class="boton primario" href="#lista">${t('verLista')}</a>
+        <button class="boton" id="copiar">${t('copiarSemana')}</button>
+        <button class="boton peligro" id="vaciar">${t('vaciarSemana')}</button>
       </div>
     </main>`;
 
@@ -158,14 +159,14 @@ function vistaMenu(el) {
   }));
   $('#copiar', el).onclick = () => guardando(async () => {
     const ant = D().menu.filter(m => m.semana === addDias(semana, -7));
-    if (!ant.length) return toast('La semana anterior está vacía');
-    if (menu.length && !confirm('Se sustituirá el menú de esta semana. ¿Continuar?')) return;
+    if (!ant.length) return toast(t('semanaAnteriorVacia'));
+    if (menu.length && !confirm(t('confirmSustituir'))) return;
     await store.remove('menu', { semana });
     await store.insert('menu', ant.map(m => ({ ...m, semana })));
     render();
   });
   $('#vaciar', el).onclick = () => guardando(async () => {
-    if (!menu.length || !confirm('¿Vaciar el menú de esta semana?')) return;
+    if (!menu.length || !confirm(t('confirmVaciar'))) return;
     await store.remove('menu', { semana });
     render();
   });
@@ -175,11 +176,11 @@ function vistaMenu(el) {
 // ------------------------------------------------------------ Vista: Platos
 function vistaPlatos(el) {
   el.innerHTML = `
-    <header class="top"><h1>Platos</h1></header>
+    <header class="top"><h1>${t('tab.platos')}</h1></header>
     <main>
-      <input type="search" id="buscar" placeholder="Buscar plato o ingrediente…" autocomplete="off">
+      <input type="search" id="buscar" placeholder="${t('buscar')}" autocomplete="off">
       <ul class="lista-platos" id="lp"></ul>
-      <div class="acciones"><a class="boton primario" href="#plato/nuevo">＋ Nuevo plato</a></div>
+      <div class="acciones"><a class="boton primario" href="#plato/nuevo">${t('nuevoPlatoBtn')}</a></div>
     </main>`;
   const pintar = q => {
     const nq = norm(q);
@@ -190,9 +191,9 @@ function vistaPlatos(el) {
       const ings = ingDe(p);
       return `<li><a href="#plato/${p.id}">
         <strong>${esc(p.nombre)}</strong>
-        <small>${esc(ings.map(i => i.nombre).join(', ') || 'Sin ingredientes')}</small>
+        <small>${esc(ings.map(i => i.nombre).join(', ') || t('sinIngredientes'))}</small>
       </a></li>`;
-    }).join('') || '<li class="vacio">No hay platos</li>';
+    }).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
   };
   $('#buscar', el).oninput = e => pintar(e.target.value);
   pintar('');
@@ -210,24 +211,24 @@ function vistaPlato(el, id) {
 
   el.innerHTML = `
     <header class="top">
-      <a class="volver" href="#platos">‹ Platos</a>
-      <h1>${nuevo ? 'Nuevo plato' : 'Editar plato'}</h1>
+      <a class="volver" href="#platos">‹ ${t('tab.platos')}</a>
+      <h1>${nuevo ? t('nuevoPlato') : t('editarPlato')}</h1>
     </header>
     <main>
       <section class="tarjeta">
-        <label class="campo"><span>Nombre</span>
-          <input id="nombre" value="${esc(plato.nombre)}" placeholder="Ej.: Lentejas con chorizo" autocomplete="off"></label>
-        <label class="campo"><span>Las cantidades son para</span>
-          <span class="con-sufijo"><input id="raciones" type="number" min="1" step="1" inputmode="numeric" value="${plato.raciones}"> raciones</span></label>
+        <label class="campo"><span>${t('nombre')}</span>
+          <input id="nombre" value="${esc(plato.nombre)}" placeholder="${t('nombreEj')}" autocomplete="off"></label>
+        <label class="campo"><span>${t('cantidadesPara')}</span>
+          <span class="con-sufijo"><input id="raciones" type="number" min="1" step="1" inputmode="numeric" value="${plato.raciones}"> ${t('raciones')}</span></label>
       </section>
-      <h3 class="sub">Ingredientes</h3>
-      <p class="ayuda">No hace falta poner aceite, sal ni especias si siempre los tienes en casa.</p>
+      <h3 class="sub">${t('ingredientes')}</h3>
+      <p class="ayuda">${t('ayudaDespensa')}</p>
       <div id="filas"></div>
-      <button class="boton" id="anadir">＋ Añadir ingrediente</button>
+      <button class="boton" id="anadir">${t('anadirIngrediente')}</button>
       <datalist id="dl-ing">${D().ingredientes.map(i => `<option value="${esc(i.nombre)}">`).join('')}</datalist>
       <div class="acciones">
-        <button class="boton primario" id="guardar">Guardar</button>
-        ${nuevo ? '' : '<button class="boton peligro" id="borrar">Borrar plato</button>'}
+        <button class="boton primario" id="guardar">${t('guardar')}</button>
+        ${nuevo ? '' : `<button class="boton peligro" id="borrar">${t('borrarPlato')}</button>`}
       </div>
     </main>`;
 
@@ -237,13 +238,13 @@ function vistaPlato(el, id) {
     div.className = 'tarjeta fila-ing';
     div.innerHTML = `
       <div class="l1">
-        <input class="i-nombre" list="dl-ing" placeholder="Ingrediente" value="${esc(f.nombre)}" autocomplete="off">
-        <button class="icono quitar" aria-label="Quitar">✕</button>
+        <input class="i-nombre" list="dl-ing" placeholder="${t('ingrediente')}" value="${esc(f.nombre)}" autocomplete="off">
+        <button class="icono quitar" aria-label="${t('quitar')}">✕</button>
       </div>
       <div class="l2">
-        <input class="i-cant" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad" value="${f.cantidad}">
-        <select class="i-unidad">${UNIDADES.map(u => `<option ${u === f.unidad ? 'selected' : ''}>${u}</option>`).join('')}</select>
-        <select class="i-seccion">${SECCIONES.map(s => `<option ${s === f.seccion ? 'selected' : ''}>${s}</option>`).join('')}</select>
+        <input class="i-cant" type="number" min="0" step="any" inputmode="decimal" placeholder="${t('cantidad')}" value="${f.cantidad}">
+        <select class="i-unidad">${UNIDADES.map(u => `<option value="${u}" ${u === f.unidad ? 'selected' : ''}>${tUnidad(u)}</option>`).join('')}</select>
+        <select class="i-seccion">${SECCIONES.map(s => `<option value="${s}" ${s === f.seccion ? 'selected' : ''}>${tSeccion(s)}</option>`).join('')}</select>
       </div>`;
     // Si el ingrediente ya existe, rellenar unidad y sección
     $('.i-nombre', div).addEventListener('change', e => {
@@ -261,8 +262,8 @@ function vistaPlato(el, id) {
   $('#guardar', el).onclick = () => guardando(async () => {
     const nombre = $('#nombre', el).value.trim();
     const raciones = Number($('#raciones', el).value);
-    if (!nombre) return toast('Ponle un nombre al plato');
-    if (!(raciones > 0)) return toast('Las raciones tienen que ser mayor que 0');
+    if (!nombre) return toast(t('faltaNombre'));
+    if (!(raciones > 0)) return toast(t('racionesMal'));
 
     // Leer filas y agrupar repetidos
     const leidas = new Map();
@@ -270,7 +271,7 @@ function vistaPlato(el, id) {
       const n = $('.i-nombre', div).value.trim();
       const c = Number(String($('.i-cant', div).value).replace(',', '.'));
       if (!n) continue;
-      if (!(c > 0)) return toast(`Falta la cantidad de «${n}»`);
+      if (!(c > 0)) return toast(t('faltaCantidad', { n }));
       const k = norm(n);
       const prev = leidas.get(k);
       leidas.set(k, { nombre: n, cantidad: (prev?.cantidad || 0) + c, unidad: $('.i-unidad', div).value, seccion: $('.i-seccion', div).value });
@@ -294,14 +295,14 @@ function vistaPlato(el, id) {
     else await store.update('platos', plato.id, { nombre, raciones });
     await store.remove('plato_ingredientes', { plato_id: plato.id });
     await store.insert('plato_ingredientes', relaciones);
-    toast('Plato guardado');
+    toast(t('platoGuardado'));
     location.hash = '#platos';
   });
 
   if (!nuevo) $('#borrar', el).onclick = () => guardando(async () => {
     const usos = D().menu.filter(m => m.plato_id === plato.id).length;
-    const aviso = usos ? `\nSe quitará también de ${usos} comida(s) del menú.` : '';
-    if (!confirm(`¿Borrar «${plato.nombre}»?${aviso}`)) return;
+    const aviso = usos ? t('avisoUsos', { n: usos }) : '';
+    if (!confirm(t('confirmBorrar', { n: plato.nombre }) + aviso)) return;
     await store.remove('platos', { id: plato.id });
     location.hash = '#platos';
   });
@@ -350,27 +351,27 @@ function vistaLista(el) {
     </li>`;
 
   el.innerHTML = `
-    ${cabeceraSemana('Lista de la compra')}
+    ${cabeceraSemana(t('listaCompra'))}
     <main class="${ocultar ? 'ocultar-hechos' : ''}">
-      <p class="resumen">${comidas} comida(s) planificada(s) · para ${num(comensales())} raciones
-        <a href="#ajustes">cambiar</a></p>
-      ${grupos.length ? '' : '<p class="vacio tarjeta">No hay platos en el menú de esta semana. <a href="#menu">Planifica el menú</a>.</p>'}
+      <p class="resumen">${t('resumen', { c: comidas, n: num(comensales()) })}
+        <a href="#ajustes">${t('cambiar')}</a></p>
+      ${grupos.length ? '' : `<p class="vacio tarjeta">${t('listaVacia')}</p>`}
       ${grupos.map(([s, items]) => `
         <section class="grupo">
-          <h3>${esc(s)}</h3>
+          <h3>${esc(tSeccion(s))}</h3>
           <ul class="tarjeta">${items.map(e => item(e.ing.id, e.ing.nombre, fmtCantidad(e.cantidad, e.ing.unidad), [...e.platos].join(', '))).join('')}</ul>
         </section>`).join('')}
       <section class="grupo">
-        <h3>Añadido a mano</h3>
+        <h3>${t('anadidoMano')}</h3>
         <ul class="tarjeta" id="extras">
-          ${extras.map(x => item(x.id, x.texto, '', '').replace('</li>', `<button class="icono quitar" data-quitar="${x.id}" aria-label="Quitar">✕</button></li>`)).join('')}
-          <li class="nuevo-extra"><form id="f-extra"><input id="extra" placeholder="Leche, papel de cocina…" autocomplete="off"><button class="icono" aria-label="Añadir">＋</button></form></li>
+          ${extras.map(x => item(x.id, x.texto, '', '').replace('</li>', `<button class="icono quitar" data-quitar="${x.id}" aria-label="${t('quitar')}">✕</button></li>`)).join('')}
+          <li class="nuevo-extra"><form id="f-extra"><input id="extra" placeholder="${t('extraEj')}" autocomplete="off"><button class="icono" aria-label="${t('anadir')}">＋</button></form></li>
         </ul>
       </section>
       <div class="acciones">
-        <button class="boton primario" id="compartir">Compartir lista</button>
-        <button class="boton" id="ocultar">${ocultar ? 'Mostrar' : 'Ocultar'} lo ya cogido</button>
-        <button class="boton" id="desmarcar">Desmarcar todo</button>
+        <button class="boton primario" id="compartir">${t('compartirLista')}</button>
+        <button class="boton" id="ocultar">${ocultar ? t('mostrarCogido') : t('ocultarCogido')}</button>
+        <button class="boton" id="desmarcar">${t('desmarcar')}</button>
       </div>
     </main>`;
 
@@ -398,19 +399,19 @@ function vistaLista(el) {
   $('#ocultar', el).onclick = () => { localStorage.setItem('ms.ocultar', ocultar ? '0' : '1'); render(); };
   $('#desmarcar', el).onclick = () => { localStorage.removeItem(ckKey); render(); };
   $('#compartir', el).onclick = async () => {
-    const lineas = [`🛒 Compra semana ${fmtSemana(semana)}`];
+    const lineas = [t('compraSemana', { s: fmtSemana(semana) })];
     for (const [s, items] of grupos) {
       const pend = items.filter(e => !marcados.has(e.ing.id));
       if (!pend.length) continue;
-      lineas.push('', `*${s}*`, ...pend.map(e => `• ${e.ing.nombre} — ${fmtCantidad(e.cantidad, e.ing.unidad)}`));
+      lineas.push('', `*${tSeccion(s)}*`, ...pend.map(e => `• ${e.ing.nombre} — ${fmtCantidad(e.cantidad, e.ing.unidad)}`));
     }
     const pendExtras = extras.filter(x => !marcados.has(x.id));
-    if (pendExtras.length) lineas.push('', '*Otros*', ...pendExtras.map(x => `• ${x.texto}`));
+    if (pendExtras.length) lineas.push('', `*${tSeccion('Otros')}*`, ...pendExtras.map(x => `• ${x.texto}`));
     const text = lineas.join('\n');
     try {
       if (navigator.share) await navigator.share({ text });
-      else { await navigator.clipboard.writeText(text); toast('Lista copiada al portapapeles'); }
-    } catch (e) { if (e.name !== 'AbortError') toast('No se pudo compartir'); }
+      else { await navigator.clipboard.writeText(text); toast(t('listaCopiada')); }
+    } catch (e) { if (e.name !== 'AbortError') toast(t('noCompartir')); }
   };
   enlazarSemana(el);
 }
@@ -419,37 +420,42 @@ function vistaLista(el) {
 function vistaAjustes(el) {
   const conectado = store.tipo === 'supabase';
   el.innerHTML = `
-    <header class="top"><h1>Ajustes</h1></header>
+    <header class="top"><h1>${t('tab.ajustes')}</h1></header>
     <main>
-      <h3 class="sub">En casa somos</h3>
+      <h3 class="sub">${t('idioma')}</h3>
       <section class="tarjeta">
-        <label class="fila"><span class="etq">Adultos</span><input id="adultos" type="number" min="0" step="1" inputmode="numeric" value="${cfg.adultos}"></label>
-        <label class="fila"><span class="etq">Niños</span><input id="ninos" type="number" min="0" step="1" inputmode="numeric" value="${cfg.ninos}"></label>
-        <label class="fila"><span class="etq">Un niño come como</span><span class="con-sufijo"><input id="factor" type="number" min="0" max="1.5" step="0.05" inputmode="decimal" value="${cfg.factorNino}"> adultos</span></label>
-        <p class="ayuda">Total: <strong id="total">${num(comensales())}</strong> raciones por comida. Las cantidades de las recetas se ajustan a este número.</p>
+        <label class="fila"><span class="etq">${t('idioma')}</span><select id="idioma">${Object.entries(IDIOMAS).map(([k, v]) => `<option value="${k}" ${k === getIdioma() ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       </section>
 
-      <h3 class="sub">Dónde se guardan los datos</h3>
+      <h3 class="sub">${t('enCasa')}</h3>
+      <section class="tarjeta">
+        <label class="fila"><span class="etq">${t('adultos')}</span><input id="adultos" type="number" min="0" step="1" inputmode="numeric" value="${cfg.adultos}"></label>
+        <label class="fila"><span class="etq">${t('ninos')}</span><input id="ninos" type="number" min="0" step="1" inputmode="numeric" value="${cfg.ninos}"></label>
+        <label class="fila"><span class="etq">${t('ninoComeComo')}</span><span class="con-sufijo"><input id="factor" type="number" min="0" max="1.5" step="0.05" inputmode="decimal" value="${cfg.factorNino}"> ${t('adultosSufijo')}</span></label>
+        <p class="ayuda">${t('total', { n: num(comensales()) })}</p>
+      </section>
+
+      <h3 class="sub">${t('dondeDatos')}</h3>
       <section class="tarjeta">
         ${conectado
-          ? `<p>☁︎ Conectado a Supabase como <strong>${esc(cfg.session?.email)}</strong>. Los datos se comparten entre todos los dispositivos donde entres con esa cuenta.</p>
-             <button class="boton" id="desconectar">Desconectar (volver a modo local)</button>`
-          : `<p>📱 Ahora mismo los datos se guardan <strong>solo en este dispositivo</strong>. Conecta Supabase para tenerlos en la nube y compartirlos.</p>
-             <label class="campo"><span>URL del proyecto</span><input id="sb-url" placeholder="https://xxxx.supabase.co" value="${esc(cfg.sbUrl)}" autocapitalize="off" autocomplete="off"></label>
-             <label class="campo"><span>Clave pública (anon key)</span><input id="sb-key" value="${esc(cfg.sbKey)}" autocapitalize="off" autocomplete="off"></label>
-             <label class="campo"><span>Email</span><input id="sb-email" type="email" autocomplete="username" autocapitalize="off"></label>
-             <label class="campo"><span>Contraseña</span><input id="sb-pass" type="password" autocomplete="current-password"></label>
-             <button class="boton primario" id="conectar">Conectar</button>`}
+          ? `<p>${t('conectadoComo', { e: esc(cfg.session?.email) })}</p>
+             <button class="boton" id="desconectar">${t('desconectar')}</button>`
+          : `<p>${t('soloDispositivo')}</p>
+             <label class="campo"><span>${t('urlProyecto')}</span><input id="sb-url" placeholder="https://xxxx.supabase.co" value="${esc(cfg.sbUrl)}" autocapitalize="off" autocomplete="off"></label>
+             <label class="campo"><span>${t('clavePublica')}</span><input id="sb-key" value="${esc(cfg.sbKey)}" autocapitalize="off" autocomplete="off"></label>
+             <label class="campo"><span>${t('email')}</span><input id="sb-email" type="email" autocomplete="username" autocapitalize="off"></label>
+             <label class="campo"><span>${t('contrasena')}</span><input id="sb-pass" type="password" autocomplete="current-password"></label>
+             <button class="boton primario" id="conectar">${t('conectar')}</button>`}
       </section>
 
-      <h3 class="sub">Copia de seguridad</h3>
+      <h3 class="sub">${t('copiaSeguridad')}</h3>
       <section class="tarjeta">
-        <button class="boton" id="exportar">Descargar copia (JSON)</button>
-        ${conectado ? '' : '<label class="boton">Restaurar copia…<input type="file" id="importar" accept="application/json" hidden></label>'}
+        <button class="boton" id="exportar">${t('descargarCopia')}</button>
+        ${conectado ? '' : `<label class="boton">${t('restaurarCopia')}<input type="file" id="importar" accept="application/json" hidden></label>`}
       </section>
 
-      <h3 class="sub">Instalar en el iPhone</h3>
-      <section class="tarjeta"><p class="ayuda">En Safari, pulsa <strong>Compartir</strong> (el cuadrado con la flecha) → <strong>Añadir a pantalla de inicio</strong>.</p></section>
+      <h3 class="sub">${t('instalar')}</h3>
+      <section class="tarjeta"><p class="ayuda">${t('instalarAyuda')}</p></section>
     </main>`;
 
   const actualizar = () => {
@@ -460,10 +466,11 @@ function vistaAjustes(el) {
     $('#total', el).textContent = num(comensales());
   };
   ['#adultos', '#ninos', '#factor'].forEach(s => $(s, el).oninput = actualizar);
+  $('#idioma', el).onchange = e => { setIdioma(e.target.value); render(); };
 
   if (conectado) {
     $('#desconectar', el).onclick = async () => {
-      if (!confirm('Se cerrará la sesión y la app volverá a usar los datos guardados en este dispositivo. Los datos de Supabase no se borran.')) return;
+      if (!confirm(t('confirmDesconectar'))) return;
       cfg.session = null; guardarCfg();
       store = new LocalStore(); await store.load();
       render();
@@ -472,24 +479,24 @@ function vistaAjustes(el) {
     $('#conectar', el).onclick = async () => {
       const url = $('#sb-url', el).value.trim(), key = $('#sb-key', el).value.trim();
       const email = $('#sb-email', el).value.trim(), pass = $('#sb-pass', el).value;
-      if (!url || !key || !email || !pass) return toast('Rellena los cuatro campos');
+      if (!url || !key || !email || !pass) return toast(t('rellenaCampos'));
       const btn = $('#conectar', el);
-      btn.disabled = true; btn.textContent = 'Conectando…';
+      btn.disabled = true; btn.textContent = t('conectando');
       try {
         const session = await SupabaseStore.login(url, key, email, pass);
         Object.assign(cfg, { sbUrl: url, sbKey: key, session }); guardarCfg();
         const remoto = new SupabaseStore(cfg, ses => { cfg.session = ses; guardarCfg(); });
         await remoto.load();
         if (remoto.vacia && !store.vacia &&
-            confirm('La base de datos de Supabase está vacía. ¿Subir los platos y menús que tienes en este dispositivo?')) {
+            confirm(t('confirmSubir'))) {
           await remoto.replaceAll(store.data);
         }
         store = remoto;
-        toast('Conectado a Supabase');
+        toast(t('conectado'));
         render();
       } catch (e) {
-        toast(`No se pudo conectar: ${e.message}`);
-        btn.disabled = false; btn.textContent = 'Conectar';
+        toast(t('noConectar', { m: e.message }));
+        btn.disabled = false; btn.textContent = t('conectar');
       }
     };
     $('#importar', el).onchange = async e => {
@@ -497,12 +504,12 @@ function vistaAjustes(el) {
       if (!f) return;
       try {
         const data = JSON.parse(await f.text());
-        if (!Array.isArray(data.platos)) throw new Error('formato no válido');
-        if (!confirm('Se sustituirán todos los datos de este dispositivo por los de la copia. ¿Continuar?')) return;
+        if (!Array.isArray(data.platos)) throw new Error(t('formatoMal'));
+        if (!confirm(t('confirmRestaurar'))) return;
         await store.replaceAll(data);
-        toast('Copia restaurada');
+        toast(t('copiaRestaurada'));
         render();
-      } catch (err) { toast(`No se pudo leer la copia: ${err.message}`); }
+      } catch (err) { toast(t('noLeerCopia', { m: err.message })); }
     };
   }
   $('#exportar', el).onclick = () => {

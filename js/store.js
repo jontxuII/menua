@@ -1,6 +1,8 @@
 // Capa de datos: misma interfaz para guardar en el dispositivo (LocalStore)
 // o en Supabase (SupabaseStore). Los datos se mantienen en memoria en `data`.
 
+import { t } from './i18n.js';
+
 export const TABLAS = ['ingredientes', 'platos', 'plato_ingredientes', 'menu', 'lista_extras'];
 
 export function uuid() {
@@ -68,7 +70,7 @@ export class SupabaseStore extends BaseStore {
   }
 
   async _token() {
-    if (!this.session) throw new Error('No has iniciado sesión');
+    if (!this.session) throw new Error(t('noSesion'));
     if (Date.now() / 1000 < this.session.expires_at - 60) return this.session.access_token;
     const r = await fetch(`${this.url}/auth/v1/token?grant_type=refresh_token`, {
       method: 'POST',
@@ -76,7 +78,7 @@ export class SupabaseStore extends BaseStore {
       body: JSON.stringify({ refresh_token: this.session.refresh_token }),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error('La sesión ha caducado. Vuelve a entrar en Ajustes.');
+    if (!r.ok) throw new Error(t('sesionCaducada'));
     this.session = sesion(j, this.session.email);
     this.onSession?.(this.session);
     return this.session.access_token;
