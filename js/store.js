@@ -69,6 +69,32 @@ export class SupabaseStore extends BaseStore {
     return sesion(j, email);
   }
 
+  // Crea una cuenta. Si Supabase no pide confirmar el email, devuelve la sesión;
+  // si la pide, devuelve null (hay que confirmar y luego iniciar sesión).
+  static async signup(url, key, email, password) {
+    url = url.replace(/\/+$/, '');
+    const r = await fetch(`${url}/auth/v1/signup`, {
+      method: 'POST',
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error_description || j.msg || j.message || `Error ${r.status}`);
+    return j.access_token ? sesion(j, email) : null;
+  }
+
+  // Llama a una función de la base de datos (supabase-2-hogares.sql)
+  async rpc(fn, args = {}) {
+    const r = await fetch(`${this.url}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: { apikey: this.key, Authorization: `Bearer ${await this._token()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(j?.message || `Error ${r.status} en ${fn}`);
+    return j;
+  }
+
   async _token() {
     if (!this.session) throw new Error(t('noSesion'));
     if (Date.now() / 1000 < this.session.expires_at - 60) return this.session.access_token;
@@ -107,6 +133,14 @@ export class SupabaseStore extends BaseStore {
   }
 
   async load() {
+    // Hogar y miembros (si aún no se ha ejecutado supabase-2-hogares.sql, se sigue sin ellos)
+    try {
+      await this.rpc('asegurar_hogar');
+      this.miembros = await this._req('GET', 'miembros?select=user_id,email&order=email');
+    } catch (e) {
+      if (!/asegurar_hogar|miembros|404|PGRST/.test(e.message)) throw e;
+      this.miembros = null;
+    }
     const res = await Promise.all(TABLAS.map(t => this._req('GET', `${t}?select=*`)));
     this.data = Object.fromEntries(TABLAS.map((t, i) => [t, res[i]]));
     for (const p of this.data.platos) p.raciones = Number(p.raciones);

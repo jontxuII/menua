@@ -89,12 +89,12 @@ async function guardando(fn) {
 }
 
 // ------------------------------------------------------------ Router
-const vistas = { menu: vistaMenu, platos: vistaPlatos, plato: vistaPlato, lista: vistaLista, ajustes: vistaAjustes };
+const vistas = { menu: vistaMenu, platos: vistaPlatos, plato: vistaPlato, lista: vistaLista, ajustes: vistaAjustes, unirse: vistaUnirse };
 
 function render() {
   const [ruta, arg] = (location.hash.slice(1) || 'menu').split('/');
   const v = vistas[ruta] || vistaMenu;
-  $$('nav.tabs a').forEach(a => a.classList.toggle('activo', a.dataset.tab === (ruta === 'plato' ? 'platos' : ruta)));
+  $$('nav.tabs a').forEach(a => a.classList.toggle('activo', a.dataset.tab === ({ plato: 'platos', unirse: 'ajustes' }[ruta] || ruta)));
   $$('nav.tabs a').forEach(a => { a.querySelector('b').textContent = t(`tab.${a.dataset.tab}`); });
   $('#modo').textContent = store.tipo === 'supabase' ? '☁︎' : '';
   v($('#vista'), arg);
@@ -448,6 +448,8 @@ function vistaAjustes(el) {
              <button class="boton primario" id="conectar">${t('conectar')}</button>`}
       </section>
 
+      ${conectado ? seccionMiembros() : ''}
+
       <h3 class="sub">${t('copiaSeguridad')}</h3>
       <section class="tarjeta">
         <button class="boton" id="exportar">${t('descargarCopia')}</button>
@@ -469,6 +471,7 @@ function vistaAjustes(el) {
   $('#idioma', el).onchange = e => { setIdioma(e.target.value); render(); };
 
   if (conectado) {
+    enlazarMiembros(el);
     $('#desconectar', el).onclick = async () => {
       if (!confirm(t('confirmDesconectar'))) return;
       cfg.session = null; guardarCfg();
@@ -518,6 +521,126 @@ function vistaAjustes(el) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
+}
+
+// ------------------------------------------------------------ Miembros de casa
+const errorTxt = e => (/INVITACION_NO_VALIDA/.test(e.message) ? t('invitacionNoValida') : e.message);
+
+function seccionMiembros() {
+  if (store.miembros == null) {
+    return `<h3 class="sub">${t('miembros')}</h3>
+      <section class="tarjeta"><p class="ayuda">${t('faltaSqlHogares')}</p></section>`;
+  }
+  const yo = cfg.session?.email;
+  return `
+    <h3 class="sub">${t('miembros')}</h3>
+    <section class="tarjeta">
+      <ul class="miembros">
+        ${store.miembros.map(m => `<li><span>👤 ${esc(m.email || '?')}${m.email === yo ? ` <small>(${t('tu')})</small>` : ''}</span>
+          ${m.email === yo ? '' : `<button class="icono quitar" data-quitar-miembro="${m.user_id}" aria-label="${t('quitar')}">✕</button>`}</li>`).join('')}
+      </ul>
+      <div id="invitacion"></div>
+      <button class="boton primario" id="invitar">${t('invitar')}</button>
+      <p class="ayuda">${t('invitarAyuda')}</p>
+    </section>`;
+}
+
+function enlazarMiembros(el) {
+  if (store.miembros == null) return;
+  $('#invitar', el).onclick = async () => {
+    const btn = $('#invitar', el);
+    btn.disabled = true;
+    try {
+      const codigo = await store.rpc('crear_invitacion');
+      const enlace = `${location.origin}${location.pathname}#unirse/${codigo}`;
+      const texto = t('mensajeInvitacion', { url: enlace });
+      $('#invitacion', el).innerHTML = `
+        <p class="ayuda">${t('invitacionLista')}</p>
+        <a class="boton whatsapp" href="https://wa.me/?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener">${t('enviarWhatsApp')}</a>
+        <button class="boton" id="copiar-inv">${t('copiarEnlace')}</button>`;
+      btn.remove();
+      $('#copiar-inv', el).onclick = async () => {
+        try { await navigator.clipboard.writeText(enlace); toast(t('enlaceCopiado')); } catch { prompt('', enlace); }
+      };
+    } catch (e) {
+      toast(errorTxt(e));
+      btn.disabled = false;
+    }
+  };
+  $$('[data-quitar-miembro]', el).forEach(b => b.onclick = () => guardando(async () => {
+    const m = store.miembros.find(x => x.user_id === b.dataset.quitarMiembro);
+    if (!confirm(t('confirmQuitarMiembro', { e: m?.email || '?' }))) return;
+    await store._req('DELETE', `miembros?user_id=eq.${m.user_id}`);
+    store.miembros = store.miembros.filter(x => x !== m);
+    render();
+  }));
+}
+
+// ------------------------------------------------------------ Vista: Unirse a una casa (enlace de invitación)
+function vistaUnirse(el, codigo) {
+  const conectado = store.tipo === 'supabase';
+  el.innerHTML = `
+    <header class="top"><h1>${t('unirseTitulo')}</h1></header>
+    <main>
+      <section class="tarjeta">
+        ${conectado
+          ? `<p>${t('unirseConectado', { e: esc(cfg.session?.email) })}</p>
+             <button class="boton primario" id="unirse">${t('unirseBoton')}</button>`
+          : `<p>${t('unirseNuevo')}</p>
+             <label class="campo"><span>${t('email')}</span><input id="u-email" type="email" autocomplete="username" autocapitalize="off"></label>
+             <label class="campo"><span>${t('contrasena')}</span><input id="u-pass" type="password" autocomplete="new-password"></label>
+             <p class="ayuda">${t('contrasenaAyuda')}</p>
+             <button class="boton primario" id="crear">${t('crearCuentaUnirse')}</button>
+             <button class="boton" id="entrar">${t('entrarUnirse')}</button>`}
+        <p class="ayuda" id="u-msg"></p>
+      </section>
+    </main>`;
+
+  const unirse = async remoto => {
+    await remoto.rpc('aceptar_invitacion', { p_codigo: codigo });
+    await remoto.load();
+    store = remoto;
+    toast(t('unidoOk'));
+    location.hash = '#menu';
+  };
+  const botones = on => $$('#unirse, #crear, #entrar', el).forEach(b => { b.disabled = !on; });
+
+  if (conectado) {
+    $('#unirse', el).onclick = async () => {
+      botones(false);
+      try { await unirse(store); } catch (e) { toast(errorTxt(e)); botones(true); }
+    };
+    return;
+  }
+  const entrar = async nuevo => {
+    const email = $('#u-email', el).value.trim(), pass = $('#u-pass', el).value;
+    if (!email || pass.length < 6) return toast(t('rellenaEmailPass'));
+    botones(false);
+    try {
+      const session = nuevo
+        ? await SupabaseStore.signup(cfg.sbUrl, cfg.sbKey, email, pass)
+        : await SupabaseStore.login(cfg.sbUrl, cfg.sbKey, email, pass);
+      if (!session) {
+        $('#u-msg', el).textContent = t('confirmaEmail');
+        botones(true);
+        return;
+      }
+      cfg.session = session; guardarCfg();
+      const remoto = new SupabaseStore(cfg, ses => { cfg.session = ses; guardarCfg(); });
+      try { await unirse(remoto); } catch (e) {
+        // La sesión ya está iniciada aunque la invitación falle
+        toast(errorTxt(e));
+        await remoto.load().catch(() => {});
+        store = remoto;
+        render();
+      }
+    } catch (e) {
+      toast(errorTxt(e));
+      botones(true);
+    }
+  };
+  $('#crear', el).onclick = () => entrar(true);
+  $('#entrar', el).onclick = () => entrar(false);
 }
 
 // ------------------------------------------------------------ Arranque

@@ -179,3 +179,10 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
   transition: opacity .25s, transform .25s;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Miembros de casa */
+.miembros { list-style: none; margin: 0 0 10px; padding: 0; }
+.miembros li { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; }
+.miembros li + li { border-top: 0.5px solid var(--linea); }
+.miembros small { color: var(--suave); }
+.boton.whatsapp { background: #25d366; color: #fff; }
