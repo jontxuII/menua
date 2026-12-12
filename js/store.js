@@ -1,0 +1,184 @@
+// Capa de datos: misma interfaz para guardar en el dispositivo (LocalStore)
+// o en Supabase (SupabaseStore). Los datos se mantienen en memoria en `data`.
+
+export const TABLAS = ['ingredientes', 'platos', 'plato_ingredientes', 'menu', 'lista_extras'];
+
+export function uuid() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+const vacio = () => Object.fromEntries(TABLAS.map(t => [t, []]));
+
+class BaseStore {
+  data = vacio();
+  _match(row, f) { return Object.entries(f).every(([k, v]) => row[k] === v); }
+  _ins(t, rows) { this.data[t].push(...rows); }
+  _upd(t, id, patch) { const r = this.data[t].find(x => x.id === id); if (r) Object.assign(r, patch); }
+  _del(t, f) { this.data[t] = this.data[t].filter(r => !this._match(r, f)); }
+  get vacia() { return this.data.platos.length === 0 && this.data.ingredientes.length === 0; }
+}
+
+// ---------------------------------------------------------------- Local
+export class LocalStore extends BaseStore {
+  tipo = 'local';
+  key = 'ms.data';
+  async load() {
+    const raw = localStorage.getItem(this.key);
+    this.data = raw ? { ...vacio(), ...JSON.parse(raw) } : datosEjemplo();
+    this._save();
+  }
+  _save() { localStorage.setItem(this.key, JSON.stringify(this.data)); }
+  async insert(t, rows) { this._ins(t, rows); this._save(); }
+  async update(t, id, patch) { this._upd(t, id, patch); this._save(); }
+  async remove(t, f) {
+    this._del(t, f);
+    // Borrados en cascada, como hace la base de datos
+    if (t === 'platos' && f.id) { this._del('plato_ingredientes', { plato_id: f.id }); this._del('menu', { plato_id: f.id }); }
+    if (t === 'ingredientes' && f.id) this._del('plato_ingredientes', { ingrediente_id: f.id });
+    this._save();
+  }
+  async replaceAll(data) { this.data = { ...vacio(), ...data }; this._save(); }
+}
+
+// ------------------------------------------------------------- Supabase
+export class SupabaseStore extends BaseStore {
+  tipo = 'supabase';
+  constructor(cfg, onSession) {
+    super();
+    this.url = cfg.sbUrl.replace(/\/+$/, '');
+    this.key = cfg.sbKey;
+    this.session = cfg.session;
+    this.onSession = onSession; // para guardar el token renovado
+  }
+
+  static async login(url, key, email, password) {
+    url = url.replace(/\/+$/, '');
+    const r = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error_description || j.msg || j.message || `Error ${r.status}`);
+    return sesion(j, email);
+  }
+
+  async _token() {
+    if (!this.session) throw new Error('No has iniciado sesión');
+    if (Date.now() / 1000 < this.session.expires_at - 60) return this.session.access_token;
+    const r = await fetch(`${this.url}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: { apikey: this.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: this.session.refresh_token }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('La sesión ha caducado. Vuelve a entrar en Ajustes.');
+    this.session = sesion(j, this.session.email);
+    this.onSession?.(this.session);
+    return this.session.access_token;
+  }
+
+  async _req(method, path, body) {
+    const r = await fetch(`${this.url}/rest/v1/${path}`, {
+      method,
+      headers: {
+        apikey: this.key,
+        Authorization: `Bearer ${await this._token()}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error(j.message || `Error ${r.status} en ${path}`);
+    }
+    return r.status === 204 || method !== 'GET' ? null : r.json();
+  }
+
+  _filtro(f) {
+    return Object.entries(f).map(([k, v]) => `${k}=eq.${encodeURIComponent(v)}`).join('&');
+  }
+
+  async load() {
+    const res = await Promise.all(TABLAS.map(t => this._req('GET', `${t}?select=*`)));
+    this.data = Object.fromEntries(TABLAS.map((t, i) => [t, res[i]]));
+    for (const p of this.data.platos) p.raciones = Number(p.raciones);
+    for (const pi of this.data.plato_ingredientes) pi.cantidad = Number(pi.cantidad);
+  }
+  async insert(t, rows) { if (rows.length) await this._req('POST', t, rows); this._ins(t, rows); }
+  async update(t, id, patch) { await this._req('PATCH', `${t}?id=eq.${id}`, patch); this._upd(t, id, patch); }
+  async remove(t, f) {
+    await this._req('DELETE', `${t}?${this._filtro(f)}`);
+    this._del(t, f);
+    if (t === 'platos' && f.id) { this._del('plato_ingredientes', { plato_id: f.id }); this._del('menu', { plato_id: f.id }); }
+    if (t === 'ingredientes' && f.id) this._del('plato_ingredientes', { ingrediente_id: f.id });
+  }
+  // Sube todos los datos (p. ej. los del modo local) a una base vacía
+  async replaceAll(data) {
+    for (const t of TABLAS) await this.insert(t, data[t] || []);
+  }
+}
+
+function sesion(j, email) {
+  return {
+    access_token: j.access_token,
+    refresh_token: j.refresh_token,
+    expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600),
+    email,
+  };
+}
+
+// --------------------------------------------------- Datos de ejemplo
+// Cantidades para 4 raciones. Aceite, sal y especias no se incluyen
+// (se suponen en la despensa).
+function datosEjemplo() {
+  const d = vacio();
+  const ing = {};
+  const I = (nombre, unidad, seccion) => {
+    const r = { id: uuid(), nombre, unidad, seccion };
+    ing[nombre] = r; d.ingredientes.push(r);
+  };
+  I('Patata', 'g', 'Fruta y verdura');
+  I('Cebolla', 'ud', 'Fruta y verdura');
+  I('Zanahoria', 'ud', 'Fruta y verdura');
+  I('Pimiento verde', 'ud', 'Fruta y verdura');
+  I('Calabacín', 'ud', 'Fruta y verdura');
+  I('Tomate', 'ud', 'Fruta y verdura');
+  I('Lechuga', 'ud', 'Fruta y verdura');
+  I('Limón', 'ud', 'Fruta y verdura');
+  I('Plátano', 'ud', 'Fruta y verdura');
+  I('Chorizo', 'g', 'Charcutería y quesos');
+  I('Jamón cocido', 'g', 'Charcutería y quesos');
+  I('Queso rallado', 'g', 'Charcutería y quesos');
+  I('Mozzarella', 'g', 'Charcutería y quesos');
+  I('Muslos de pollo', 'g', 'Carne');
+  I('Carne picada', 'g', 'Carne');
+  I('Merluza', 'g', 'Pescado y marisco');
+  I('Masa de pizza', 'ud', 'Refrigerados');
+  I('Huevos', 'ud', 'Lácteos y huevos');
+  I('Quesitos', 'ud', 'Lácteos y huevos');
+  I('Lentejas', 'g', 'Despensa');
+  I('Macarrones', 'g', 'Despensa');
+  I('Arroz', 'g', 'Despensa');
+  I('Tomate frito', 'g', 'Despensa');
+
+  const P = (nombre, items) => {
+    const p = { id: uuid(), nombre, raciones: 4 };
+    d.platos.push(p);
+    for (const [n, c] of items) d.plato_ingredientes.push({ plato_id: p.id, ingrediente_id: ing[n].id, cantidad: c });
+  };
+  P('Lentejas con chorizo', [['Lentejas', 400], ['Chorizo', 150], ['Patata', 300], ['Zanahoria', 2], ['Cebolla', 1], ['Pimiento verde', 1]]);
+  P('Tortilla de patatas', [['Huevos', 6], ['Patata', 800], ['Cebolla', 1]]);
+  P('Pollo al horno con patatas', [['Muslos de pollo', 1000], ['Patata', 600], ['Cebolla', 1], ['Limón', 1]]);
+  P('Macarrones con tomate y carne', [['Macarrones', 400], ['Tomate frito', 400], ['Carne picada', 300], ['Queso rallado', 100]]);
+  P('Merluza a la plancha con ensalada', [['Merluza', 600], ['Lechuga', 1], ['Tomate', 3]]);
+  P('Crema de calabacín', [['Calabacín', 3], ['Patata', 300], ['Cebolla', 1], ['Quesitos', 4]]);
+  P('Pizza casera', [['Masa de pizza', 2], ['Tomate frito', 200], ['Mozzarella', 250], ['Jamón cocido', 150]]);
+  P('Arroz a la cubana', [['Arroz', 300], ['Tomate frito', 400], ['Huevos', 4], ['Plátano', 4]]);
+  return d;
+}

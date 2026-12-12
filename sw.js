@@ -1,0 +1,35 @@
+// Guarda la app en caché para que abra rápido y funcione sin conexión.
+// Sube VERSION cada vez que publiques cambios.
+const VERSION = 'v2';
+const ARCHIVOS = [
+  './', 'index.html', 'manifest.json', 'css/styles.css', 'js/app.js', 'js/store.js', 'js/config.js',
+  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(
+    caches.keys()
+      .then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+// Archivos de la app: primero la red (para coger cambios) y, si no hay, la caché.
+// Las peticiones a Supabase (otro dominio) no se tocan.
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  e.respondWith(
+    fetch(e.request)
+      .then(r => {
+        const copia = r.clone();
+        caches.open(VERSION).then(c => c.put(e.request, copia));
+        return r;
+      })
+      .catch(() => caches.match(e.request, { ignoreSearch: true })),
+  );
+});
