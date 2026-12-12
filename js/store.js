@@ -21,6 +21,11 @@ class BaseStore {
   _ins(t, rows) { this.data[t].push(...rows); }
   _upd(t, id, patch) { const r = this.data[t].find(x => x.id === id); if (r) Object.assign(r, patch); }
   _del(t, f) { this.data[t] = this.data[t].filter(r => !this._match(r, f)); }
+  // Filas antiguas (antes de primer/segundo plato y guarniciones)
+  _normalizar() {
+    for (const m of this.data.menu) m.orden ||= 'primero';
+    for (const p of this.data.platos) p.tipo ||= 'plato';
+  }
   get vacia() { return this.data.platos.length === 0 && this.data.ingredientes.length === 0; }
 }
 
@@ -31,6 +36,7 @@ export class LocalStore extends BaseStore {
   async load() {
     const raw = localStorage.getItem(this.key);
     this.data = raw ? { ...vacio(), ...JSON.parse(raw) } : datosEjemplo();
+    this._normalizar();
     this._save();
   }
   _save() { localStorage.setItem(this.key, JSON.stringify(this.data)); }
@@ -43,7 +49,7 @@ export class LocalStore extends BaseStore {
     if (t === 'ingredientes' && f.id) this._del('plato_ingredientes', { ingrediente_id: f.id });
     this._save();
   }
-  async replaceAll(data) { this.data = { ...vacio(), ...data }; this._save(); }
+  async replaceAll(data) { this.data = { ...vacio(), ...data }; this._normalizar(); this._save(); }
 }
 
 // ------------------------------------------------------------- Supabase
@@ -145,6 +151,7 @@ export class SupabaseStore extends BaseStore {
     this.data = Object.fromEntries(TABLAS.map((t, i) => [t, res[i]]));
     for (const p of this.data.platos) p.raciones = Number(p.raciones);
     for (const pi of this.data.plato_ingredientes) pi.cantidad = Number(pi.cantidad);
+    this._normalizar();
   }
   async insert(t, rows) { if (rows.length) await this._req('POST', t, rows); this._ins(t, rows); }
   async update(t, id, patch) { await this._req('PATCH', `${t}?id=eq.${id}`, patch); this._upd(t, id, patch); }
@@ -202,9 +209,11 @@ function datosEjemplo() {
   I('Macarrones', 'g', 'Despensa');
   I('Arroz', 'g', 'Despensa');
   I('Tomate frito', 'g', 'Despensa');
+  I('Espárragos trigueros', 'g', 'Fruta y verdura');
+  I('Pechuga de pollo', 'g', 'Carne');
 
-  const P = (nombre, items) => {
-    const p = { id: uuid(), nombre, raciones: 4 };
+  const P = (nombre, items, tipo = 'plato') => {
+    const p = { id: uuid(), nombre, raciones: 4, tipo };
     d.platos.push(p);
     for (const [n, c] of items) d.plato_ingredientes.push({ plato_id: p.id, ingrediente_id: ing[n].id, cantidad: c });
   };
@@ -215,6 +224,10 @@ function datosEjemplo() {
   P('Merluza a la plancha con ensalada', [['Merluza', 600], ['Lechuga', 1], ['Tomate', 3]]);
   P('Crema de calabacín', [['Calabacín', 3], ['Patata', 300], ['Cebolla', 1], ['Quesitos', 4]]);
   P('Pizza casera', [['Masa de pizza', 2], ['Tomate frito', 200], ['Mozzarella', 250], ['Jamón cocido', 150]]);
+  P('Pechugas a la plancha', [['Pechuga de pollo', 600]]);
+  P('Espárragos trigueros a la plancha', [['Espárragos trigueros', 500]], 'guarnicion');
+  P('Calabacín a la plancha', [['Calabacín', 2]], 'guarnicion');
+  P('Ensalada', [['Lechuga', 1], ['Tomate', 2]], 'guarnicion');
   P('Arroz a la cubana', [['Arroz', 300], ['Tomate frito', 400], ['Huevos', 4], ['Plátano', 4]]);
   return d;
 }

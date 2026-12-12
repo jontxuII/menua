@@ -51,6 +51,10 @@ create table if not exists lista_extras (
   texto   text not null
 );
 
+-- Primer y segundo plato y guarnición en cada comida, y platos marcados como guarnición
+alter table platos add column if not exists tipo text not null default 'plato' check (tipo in ('plato', 'guarnicion'));
+alter table menu   add column if not exists orden text not null default 'primero' check (orden in ('primero', 'segundo', 'guarnicion'));
+
 -- ---------------------------------------------------------------------
 --  2. Casas, miembros e invitaciones
 -- ---------------------------------------------------------------------
@@ -113,7 +117,7 @@ end $$;
 alter table ingredientes drop constraint if exists ingredientes_nombre_key;
 create unique index if not exists ingredientes_hogar_nombre on ingredientes (hogar_id, nombre);
 alter table menu drop constraint if exists menu_pkey;
-alter table menu add constraint menu_pkey primary key (hogar_id, semana, dia, comida);
+alter table menu add constraint menu_pkey primary key (hogar_id, semana, dia, comida, orden);
 
 -- Seguridad de las tablas nuevas
 alter table hogares      enable row level security;

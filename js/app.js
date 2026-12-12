@@ -11,6 +11,7 @@ export const SECCIONES = [
 ];
 const UNIDADES = ['g', 'ml', 'ud'];
 const COMIDAS = ['comida', 'cena'];
+const ORDENES = ['primero', 'segundo', 'guarnicion'];
 
 // ------------------------------------------------------------ Utilidades
 const $ = (s, r = document) => r.querySelector(s);
@@ -120,9 +121,19 @@ function enlazarSemana(el) {
 const platosOrdenados = () => [...D().platos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
 // ------------------------------------------------------------ Vista: Menú
+function opcionesPlatos(guarnicionPrimero) {
+  const op = p => `<option value="${p.id}">${esc(p.nombre)}</option>`;
+  const todos = platosOrdenados();
+  const platos = todos.filter(p => p.tipo !== 'guarnicion'), guarn = todos.filter(p => p.tipo === 'guarnicion');
+  if (!guarn.length) return todos.map(op).join('');
+  const g1 = `<optgroup label="${t('tab.platos')}">${platos.map(op).join('')}</optgroup>`;
+  const g2 = `<optgroup label="${t('guarniciones')}">${guarn.map(op).join('')}</optgroup>`;
+  return guarnicionPrimero ? g2 + g1 : g1 + g2;
+}
+
 function vistaMenu(el) {
   const menu = D().menu.filter(m => m.semana === semana);
-  const opciones = platosOrdenados().map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('');
+  const opP = opcionesPlatos(false), opG = opcionesPlatos(true);
   const hoy = iso(new Date());
   el.innerHTML = `
     ${cabeceraSemana(t('tab.menu'))}
@@ -133,12 +144,16 @@ function vistaMenu(el) {
         <section class="tarjeta dia ${f === hoy ? 'hoy' : ''}">
           <h2>${dia} <small>${fecha(f).getDate()} ${mes(fecha(f))}</small></h2>
           ${COMIDAS.map(c => `
-            <label class="fila">
-              <span class="etq">${t(c)}</span>
-              <select data-dia="${i + 1}" data-comida="${c}">
-                <option value="">—</option>${opciones}
-              </select>
-            </label>`).join('')}
+            <div class="comida">
+              <div class="comida-tit"><span>${t(c)}</span><button class="mas" data-mas>${t('masPlatos')}</button></div>
+              ${ORDENES.map(o => `
+              <label class="fila ${o === 'primero' ? '' : 'extra'}">
+                <span class="etq">${t('orden.' + o)}</span>
+                <select data-dia="${i + 1}" data-comida="${c}" data-orden="${o}">
+                  <option value="">—</option>${o === 'guarnicion' ? opG : opP}
+                </select>
+              </label>`).join('')}
+            </div>`).join('')}
         </section>`;
       }).join('')}
       <div class="acciones">
@@ -148,14 +163,18 @@ function vistaMenu(el) {
       </div>
     </main>`;
 
+  const marcarBloque = b => b.classList.toggle('con-extra', $$('.extra select', b).some(x => x.value));
   for (const m of menu) {
-    const s = $(`select[data-dia="${m.dia}"][data-comida="${m.comida}"]`, el);
+    const s = $(`select[data-dia="${m.dia}"][data-comida="${m.comida}"][data-orden="${m.orden || 'primero'}"]`, el);
     if (s) s.value = m.plato_id;
   }
+  $$('.comida', el).forEach(marcarBloque);
+  $$('[data-mas]', el).forEach(b => b.onclick = () => b.closest('.comida').classList.add('abierto'));
   $$('select[data-dia]', el).forEach(s => s.onchange = () => guardando(async () => {
-    const clave = { semana, dia: Number(s.dataset.dia), comida: s.dataset.comida };
+    const clave = { semana, dia: Number(s.dataset.dia), comida: s.dataset.comida, orden: s.dataset.orden };
     await store.remove('menu', clave);
     if (s.value) await store.insert('menu', [{ ...clave, plato_id: s.value }]);
+    marcarBloque(s.closest('.comida'));
   }));
   $('#copiar', el).onclick = () => guardando(async () => {
     const ant = D().menu.filter(m => m.semana === addDias(semana, -7));
@@ -190,7 +209,7 @@ function vistaPlatos(el) {
     $('#lp', el).innerHTML = items.map(p => {
       const ings = ingDe(p);
       return `<li><a href="#plato/${p.id}">
-        <strong>${esc(p.nombre)}</strong>
+        <strong>${esc(p.nombre)}${p.tipo === 'guarnicion' ? ` <span class="etiqueta">${t('tipoGuarnicion')}</span>` : ''}</strong>
         <small>${esc(ings.map(i => i.nombre).join(', ') || t('sinIngredientes'))}</small>
       </a></li>`;
     }).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
@@ -202,7 +221,7 @@ function vistaPlatos(el) {
 // ------------------------------------------------------------ Vista: Editar plato
 function vistaPlato(el, id) {
   const nuevo = id === 'nuevo';
-  const plato = nuevo ? { id: uuid(), nombre: '', raciones: 4 } : D().platos.find(p => p.id === id);
+  const plato = nuevo ? { id: uuid(), nombre: '', raciones: 4, tipo: 'plato' } : D().platos.find(p => p.id === id);
   if (!plato) { location.hash = '#platos'; return; }
   const filas = nuevo ? [] : D().plato_ingredientes.filter(pi => pi.plato_id === plato.id).map(pi => {
     const i = D().ingredientes.find(x => x.id === pi.ingrediente_id);
@@ -220,6 +239,11 @@ function vistaPlato(el, id) {
           <input id="nombre" value="${esc(plato.nombre)}" placeholder="${t('nombreEj')}" autocomplete="off"></label>
         <label class="campo"><span>${t('cantidadesPara')}</span>
           <span class="con-sufijo"><input id="raciones" type="number" min="1" step="1" inputmode="numeric" value="${plato.raciones}"> ${t('raciones')}</span></label>
+        <label class="fila"><span class="etq">${t('tipo')}</span>
+          <select id="tipo">
+            <option value="plato" ${plato.tipo !== 'guarnicion' ? 'selected' : ''}>${t('tipoPlato')}</option>
+            <option value="guarnicion" ${plato.tipo === 'guarnicion' ? 'selected' : ''}>${t('tipoGuarnicion')}</option>
+          </select></label>
       </section>
       <h3 class="sub">${t('ingredientes')}</h3>
       <p class="ayuda">${t('ayudaDespensa')}</p>
@@ -291,8 +315,9 @@ function vistaPlato(el, id) {
       relaciones.push({ plato_id: plato.id, ingrediente_id: ing.id, cantidad: f.cantidad });
     }
     await store.insert('ingredientes', nuevos);
-    if (nuevo) await store.insert('platos', [{ id: plato.id, nombre, raciones }]);
-    else await store.update('platos', plato.id, { nombre, raciones });
+    const tipo = $('#tipo', el).value;
+    if (nuevo) await store.insert('platos', [{ id: plato.id, nombre, raciones, tipo }]);
+    else await store.update('platos', plato.id, { nombre, raciones, tipo });
     await store.remove('plato_ingredientes', { plato_id: plato.id });
     await store.insert('plato_ingredientes', relaciones);
     toast(t('platoGuardado'));
@@ -680,10 +705,52 @@ function vistaUnirse(el, codigo) {
   $('#entrar', el).onclick = () => entrar(false);
 }
 
+// ------------------------------------------------------------ Actualizar datos
+// Desliza hacia abajo desde arriba del todo para recargar, y al volver a la app
+let recargando = false;
+async function recargar(aviso) {
+  if (recargando || store.tipo !== 'supabase') return;
+  recargando = true;
+  const ptr = $('#ptr');
+  if (aviso) { ptr.textContent = t('actualizando'); ptr.classList.add('visible'); }
+  try {
+    await store.load();
+    // No repintar si se está escribiendo en un formulario
+    const activo = document.activeElement;
+    if (!activo || !['INPUT', 'TEXTAREA'].includes(activo.tagName)) render();
+  } catch (e) {
+    if (aviso) toast(t('sinConexion', { m: e.message }));
+  } finally {
+    recargando = false;
+    ptr.classList.remove('visible');
+  }
+}
+function tirarParaRecargar() {
+  const ptr = document.createElement('div');
+  ptr.id = 'ptr';
+  document.body.append(ptr);
+  let y0 = null;
+  addEventListener('touchstart', e => { y0 = scrollY <= 0 && !recargando ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 == null || store.tipo !== 'supabase') return;
+    const dy = e.touches[0].clientY - y0;
+    ptr.textContent = t('soltarActualizar');
+    ptr.classList.toggle('visible', dy > 70);
+  }, { passive: true });
+  addEventListener('touchend', e => {
+    if (y0 == null) return;
+    const dy = e.changedTouches[0].clientY - y0;
+    y0 = null;
+    if (dy > 70 && scrollY <= 0) recargar(true); else ptr.classList.remove('visible');
+  });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recargar(false); });
+}
+
 // ------------------------------------------------------------ Arranque
 (async () => {
   await iniciarStore();
   render();
+  tirarParaRecargar();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     // Buscar versión nueva al abrir la app y cada vez que vuelve a primer plano,
     // y recargar automáticamente cuando se instala.

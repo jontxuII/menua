@@ -62,6 +62,19 @@ main { padding: 12px 16px 24px; max-width: 700px; margin: 0 auto; }
 .dia h2 { margin: 0 0 6px; font-size: 17px; }
 .dia h2 small { color: var(--suave); font-weight: 400; margin-left: 4px; }
 .dia.hoy { box-shadow: inset 4px 0 0 var(--verde); }
+.comida + .comida { border-top: 0.5px solid var(--linea); margin-top: 4px; padding-top: 4px; }
+.comida-tit { display: flex; align-items: center; justify-content: space-between; padding-top: 4px; }
+.comida-tit span { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--suave); }
+.mas { font: inherit; font-size: 13px; background: none; border: 0; color: var(--verde); padding: 4px 0; cursor: pointer; }
+.comida .fila { border-top: 0 !important; padding: 3px 0; }
+.dia .comida .etq { width: 84px; }
+.comida .fila.extra { display: none; }
+.comida.abierto .fila.extra, .comida.con-extra .fila.extra { display: flex; }
+.comida.abierto .mas, .comida.con-extra .mas { display: none; }
+.etiqueta { font-size: 11px; font-weight: 600; color: var(--verde); background: var(--verde-claro); border-radius: 6px; padding: 1px 6px; vertical-align: 2px; }
+#ptr { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 6px); z-index: 20; text-align: center; pointer-events: none;
+  font-size: 13px; color: var(--suave); opacity: 0; transition: opacity .15s; }
+#ptr.visible { opacity: 1; }
 .fila { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .fila + .fila { border-top: 0.5px solid var(--linea); }
 .fila .etq { width: 64px; flex: none; color: var(--suave); font-size: 15px; }
@@ -165,6 +178,7 @@ nav.tabs a {
 }
 nav.tabs a b { font-weight: inherit; }
 nav.tabs a span { font-size: 22px; filter: grayscale(1); opacity: .65; }
+nav.tabs a span .cal { display: block; height: 26px; width: 24px; margin: 0 auto; }
 nav.tabs a.activo { color: var(--verde); }
 nav.tabs a.activo span { filter: none; opacity: 1; }
 #modo { position: absolute; top: 2px; right: calc(50% - 24px); font-style: normal; font-size: 11px; color: var(--verde); }

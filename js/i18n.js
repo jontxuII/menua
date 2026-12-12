@@ -9,6 +9,10 @@ const TXT = {
     dias: ['Astelehena', 'Asteartea', 'Asteazkena', 'Osteguna', 'Ostirala', 'Larunbata', 'Igandea'],
     meses: ['urt', 'ots', 'mar', 'api', 'mai', 'eka', 'uzt', 'abu', 'ira', 'urr', 'aza', 'abe'],
     comida: 'Bazkaria', cena: 'Afaria',
+    'orden.primero': '1.a', 'orden.segundo': '2.a', 'orden.guarnicion': 'Osagarria',
+    masPlatos: '＋ 2.a / osagarria',
+    guarniciones: 'Osagarriak', tipo: 'Mota', tipoPlato: 'Platera', tipoGuarnicion: 'Osagarria',
+    actualizando: 'Eguneratzen…', soltarActualizar: 'Askatu eguneratzeko',
     'unidad.ud': 'ale',
     secciones: {
       'Fruta y verdura': 'Fruta eta barazkiak', 'Panadería': 'Okindegia',
@@ -124,6 +128,10 @@ const TXT = {
     dias: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
     meses: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'],
     comida: 'Comida', cena: 'Cena',
+    'orden.primero': '1º', 'orden.segundo': '2º', 'orden.guarnicion': 'Guarnición',
+    masPlatos: '＋ 2º / guarnición',
+    guarniciones: 'Guarniciones', tipo: 'Tipo', tipoPlato: 'Plato', tipoGuarnicion: 'Guarnición',
+    actualizando: 'Actualizando…', soltarActualizar: 'Suelta para actualizar',
     'unidad.ud': 'ud',
     secciones: {},
 
