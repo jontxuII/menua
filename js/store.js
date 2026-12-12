@@ -24,7 +24,7 @@ class BaseStore {
   // Filas antiguas (antes de primer/segundo plato y guarniciones)
   _normalizar() {
     for (const m of this.data.menu) m.orden ||= 'primero';
-    for (const p of this.data.platos) p.tipo ||= 'plato';
+    for (const p of this.data.platos) if (!p.tipo || p.tipo === 'plato') p.tipo = 'segundo';
   }
   get vacia() { return this.data.platos.length === 0 && this.data.ingredientes.length === 0; }
 }
@@ -212,17 +212,17 @@ function datosEjemplo() {
   I('Espárragos trigueros', 'g', 'Fruta y verdura');
   I('Pechuga de pollo', 'g', 'Carne');
 
-  const P = (nombre, items, tipo = 'plato') => {
+  const P = (nombre, items, tipo = 'segundo') => {
     const p = { id: uuid(), nombre, raciones: 4, tipo };
     d.platos.push(p);
     for (const [n, c] of items) d.plato_ingredientes.push({ plato_id: p.id, ingrediente_id: ing[n].id, cantidad: c });
   };
-  P('Lentejas con chorizo', [['Lentejas', 400], ['Chorizo', 150], ['Patata', 300], ['Zanahoria', 2], ['Cebolla', 1], ['Pimiento verde', 1]]);
+  P('Lentejas con chorizo', [['Lentejas', 400], ['Chorizo', 150], ['Patata', 300], ['Zanahoria', 2], ['Cebolla', 1], ['Pimiento verde', 1]], 'primero');
   P('Tortilla de patatas', [['Huevos', 6], ['Patata', 800], ['Cebolla', 1]]);
   P('Pollo al horno con patatas', [['Muslos de pollo', 1000], ['Patata', 600], ['Cebolla', 1], ['Limón', 1]]);
-  P('Macarrones con tomate y carne', [['Macarrones', 400], ['Tomate frito', 400], ['Carne picada', 300], ['Queso rallado', 100]]);
+  P('Macarrones con tomate y carne', [['Macarrones', 400], ['Tomate frito', 400], ['Carne picada', 300], ['Queso rallado', 100]], 'primero');
   P('Merluza a la plancha con ensalada', [['Merluza', 600], ['Lechuga', 1], ['Tomate', 3]]);
-  P('Crema de calabacín', [['Calabacín', 3], ['Patata', 300], ['Cebolla', 1], ['Quesitos', 4]]);
+  P('Crema de calabacín', [['Calabacín', 3], ['Patata', 300], ['Cebolla', 1], ['Quesitos', 4]], 'primero');
   P('Pizza casera', [['Masa de pizza', 2], ['Tomate frito', 200], ['Mozzarella', 250], ['Jamón cocido', 150]]);
   P('Pechugas a la plancha', [['Pechuga de pollo', 600]]);
   P('Espárragos trigueros a la plancha', [['Espárragos trigueros', 500]], 'guarnicion');

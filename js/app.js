@@ -11,6 +11,7 @@ export const SECCIONES = [
 ];
 const UNIDADES = ['g', 'ml', 'ud'];
 const COMIDAS = ['comida', 'cena'];
+const TIPOS = ['primero', 'segundo', 'guarnicion'];
 
 // ------------------------------------------------------------ Utilidades
 const $ = (s, r = document) => r.querySelector(s);
@@ -123,15 +124,28 @@ const platosOrdenados = () => [...D().platos].sort((a, b) => a.nombre.localeComp
 // Qué platos lleva cada comida: la comida admite 1º, 2º y guarnición; la cena, plato y guarnición
 const ORDENES_DE = { comida: ['primero', 'segundo', 'guarnicion'], cena: ['primero', 'guarnicion'] };
 
-function opcionesPlatos(tipo) {
-  const lista = platosOrdenados().filter(p => (p.tipo === 'guarnicion') === (tipo === 'guarnicion'));
-  if (!lista.length && tipo === 'guarnicion') return `<option value="" disabled>${t('sinGuarniciones')}</option>`;
-  return lista.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('');
+// Tipos de plato que se ofrecen en cada hueco del menú, en este orden
+const TIPOS_HUECO = {
+  'comida.primero': ['primero', 'segundo'],
+  'comida.segundo': ['segundo'],
+  'cena.primero': ['segundo', 'primero'],
+  guarnicion: ['guarnicion', 'primero'],
+};
+function opcionesPlatos(tipos) {
+  const todos = platosOrdenados();
+  return tipos.map(tp => {
+    const lista = todos.filter(p => p.tipo === tp);
+    if (!lista.length) return '';
+    const ops = lista.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('');
+    return tipos.length > 1 ? `<optgroup label="${t('tipos.' + tp)}">${ops}</optgroup>` : ops;
+  }).join('');
 }
 
 function vistaMenu(el) {
   const menu = D().menu.filter(m => m.semana === semana);
-  const opP = opcionesPlatos('plato'), opG = opcionesPlatos('guarnicion');
+  const ops = {};
+  for (const [k, tipos] of Object.entries(TIPOS_HUECO)) ops[k] = opcionesPlatos(tipos);
+  const opsDe = (c, o) => ops[o === 'guarnicion' ? 'guarnicion' : `${c}.${o}`];
   const hoy = iso(new Date());
   const etiqueta = (c, o) => t(c === 'cena' && o === 'primero' ? 'orden.unico' : `orden.${o}`);
   el.innerHTML = `
@@ -151,7 +165,7 @@ function vistaMenu(el) {
               <div class="fila ${o === 'primero' ? '' : 'extra'}" data-fila="${o}">
                 <span class="etq">${etiqueta(c, o)}</span>
                 <select data-dia="${i + 1}" data-comida="${c}" data-orden="${o}" aria-label="${t(c)} · ${etiqueta(c, o)}">
-                  <option value="">—</option>${o === 'guarnicion' ? opG : opP}
+                  <option value="">—</option>${opsDe(c, o)}
                 </select>
                 ${o === 'primero' ? '' : `<button class="icono quitar" data-quitar-fila aria-label="${t('quitar')}">✕</button>`}
               </div>`).join('')}
@@ -219,12 +233,10 @@ function vistaPlatos(el) {
     <header class="top"><h1>${t('tab.platos')}</h1></header>
     <main>
       <input type="search" id="buscar" placeholder="${t('buscar')}" autocomplete="off">
-      <h3 class="sub">${t('platosPrincipales')}</h3>
-      <ul class="lista-platos" id="lp"></ul>
-      <a class="boton" href="#plato/nuevo" style="margin-top:10px">${t('nuevoPlatoBtn')}</a>
-      <h3 class="sub">${t('guarniciones')}</h3>
-      <ul class="lista-platos" id="lg"></ul>
-      <a class="boton" href="#plato/nuevo-guarnicion" style="margin-top:10px">${t('nuevaGuarnicionBtn')}</a>
+      ${TIPOS.map(tp => `
+      <h3 class="sub">${t('tipos.' + tp)}</h3>
+      <ul class="lista-platos" id="l-${tp}"></ul>
+      <a class="boton" href="#plato/nuevo-${tp}" style="margin-top:10px">${t('nuevo.' + tp)}</a>`).join('')}
     </main>`;
   const ingDe = p => D().plato_ingredientes.filter(pi => pi.plato_id === p.id)
     .map(pi => D().ingredientes.find(i => i.id === pi.ingrediente_id)).filter(Boolean);
@@ -235,8 +247,7 @@ function vistaPlatos(el) {
         <strong>${esc(p.nombre)}</strong>
         <small>${esc(ingDe(p).map(i => i.nombre).join(', ') || t('sinIngredientes'))}</small>
       </a></li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
-    $('#lp', el).innerHTML = html(items.filter(p => p.tipo !== 'guarnicion'));
-    $('#lg', el).innerHTML = html(items.filter(p => p.tipo === 'guarnicion'));
+    for (const tp of TIPOS) $(`#l-${tp}`, el).innerHTML = html(items.filter(p => p.tipo === tp));
   };
   $('#buscar', el).oninput = e => pintar(e.target.value);
   pintar('');
@@ -244,8 +255,9 @@ function vistaPlatos(el) {
 
 // ------------------------------------------------------------ Vista: Editar plato
 function vistaPlato(el, id) {
-  const nuevo = id === 'nuevo' || id === 'nuevo-guarnicion';
-  const plato = nuevo ? { id: uuid(), nombre: '', raciones: 4, tipo: id === 'nuevo-guarnicion' ? 'guarnicion' : 'plato' } : D().platos.find(p => p.id === id);
+  const nuevo = id.startsWith('nuevo');
+  const tipoNuevo = TIPOS.find(tp => id === `nuevo-${tp}`) || 'segundo';
+  const plato = nuevo ? { id: uuid(), nombre: '', raciones: 4, tipo: tipoNuevo } : D().platos.find(p => p.id === id);
   if (!plato) { location.hash = '#platos'; return; }
   const filas = nuevo ? [] : D().plato_ingredientes.filter(pi => pi.plato_id === plato.id).map(pi => {
     const i = D().ingredientes.find(x => x.id === pi.ingrediente_id);
@@ -265,8 +277,7 @@ function vistaPlato(el, id) {
           <span class="con-sufijo"><input id="raciones" type="number" min="1" step="1" inputmode="numeric" value="${plato.raciones}"> ${t('raciones')}</span></label>
         <label class="fila"><span class="etq">${t('tipo')}</span>
           <select id="tipo">
-            <option value="plato" ${plato.tipo !== 'guarnicion' ? 'selected' : ''}>${t('tipoPlato')}</option>
-            <option value="guarnicion" ${plato.tipo === 'guarnicion' ? 'selected' : ''}>${t('tipoGuarnicion')}</option>
+            ${TIPOS.map(tp => `<option value="${tp}" ${plato.tipo === tp ? 'selected' : ''}>${t('tipo1.' + tp)}</option>`).join('')}
           </select></label>
       </section>
       <h3 class="sub">${t('ingredientes')}</h3>
