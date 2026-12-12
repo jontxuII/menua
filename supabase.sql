@@ -92,7 +92,7 @@ $$;
 do $$
 declare h uuid;
 begin
-  if not exists (select 1 from hogares) then
+  if not exists (select 1 from hogares) and exists (select 1 from auth.users) then
     insert into hogares (nombre) values ('Etxea') returning id into h;
     insert into miembros (user_id, hogar_id, email) select id, h, email from auth.users;
   end if;
