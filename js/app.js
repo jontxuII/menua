@@ -11,7 +11,6 @@ export const SECCIONES = [
 ];
 const UNIDADES = ['g', 'ml', 'ud'];
 const COMIDAS = ['comida', 'cena'];
-const ORDENES = ['primero', 'segundo', 'guarnicion'];
 
 // ------------------------------------------------------------ Utilidades
 const $ = (s, r = document) => r.querySelector(s);
@@ -121,20 +120,20 @@ function enlazarSemana(el) {
 const platosOrdenados = () => [...D().platos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
 // ------------------------------------------------------------ Vista: Menú
-function opcionesPlatos(guarnicionPrimero) {
-  const op = p => `<option value="${p.id}">${esc(p.nombre)}</option>`;
-  const todos = platosOrdenados();
-  const platos = todos.filter(p => p.tipo !== 'guarnicion'), guarn = todos.filter(p => p.tipo === 'guarnicion');
-  if (!guarn.length) return todos.map(op).join('');
-  const g1 = `<optgroup label="${t('tab.platos')}">${platos.map(op).join('')}</optgroup>`;
-  const g2 = `<optgroup label="${t('guarniciones')}">${guarn.map(op).join('')}</optgroup>`;
-  return guarnicionPrimero ? g2 + g1 : g1 + g2;
+// Qué platos lleva cada comida: la comida admite 1º, 2º y guarnición; la cena, plato y guarnición
+const ORDENES_DE = { comida: ['primero', 'segundo', 'guarnicion'], cena: ['primero', 'guarnicion'] };
+
+function opcionesPlatos(tipo) {
+  const lista = platosOrdenados().filter(p => (p.tipo === 'guarnicion') === (tipo === 'guarnicion'));
+  if (!lista.length && tipo === 'guarnicion') return `<option value="" disabled>${t('sinGuarniciones')}</option>`;
+  return lista.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('');
 }
 
 function vistaMenu(el) {
   const menu = D().menu.filter(m => m.semana === semana);
-  const opP = opcionesPlatos(false), opG = opcionesPlatos(true);
+  const opP = opcionesPlatos('plato'), opG = opcionesPlatos('guarnicion');
   const hoy = iso(new Date());
+  const etiqueta = (c, o) => t(c === 'cena' && o === 'primero' ? 'orden.unico' : `orden.${o}`);
   el.innerHTML = `
     ${cabeceraSemana(t('tab.menu'))}
     <main>
@@ -145,14 +144,17 @@ function vistaMenu(el) {
           <h2>${dia} <small>${fecha(f).getDate()} ${mes(fecha(f))}</small></h2>
           ${COMIDAS.map(c => `
             <div class="comida">
-              <div class="comida-tit"><span>${t(c)}</span><button class="mas" data-mas>${t('masPlatos')}</button></div>
-              ${ORDENES.map(o => `
-              <label class="fila ${o === 'primero' ? '' : 'extra'}">
-                <span class="etq">${t('orden.' + o)}</span>
-                <select data-dia="${i + 1}" data-comida="${c}" data-orden="${o}">
+              <div class="comida-tit"><span>${t(c)}</span>
+                <span class="mases">${ORDENES_DE[c].slice(1).map(o => `<button class="mas" data-mas="${o}">＋ ${t('mas.' + o)}</button>`).join('')}</span>
+              </div>
+              ${ORDENES_DE[c].map(o => `
+              <div class="fila ${o === 'primero' ? '' : 'extra'}" data-fila="${o}">
+                <span class="etq">${etiqueta(c, o)}</span>
+                <select data-dia="${i + 1}" data-comida="${c}" data-orden="${o}" aria-label="${t(c)} · ${etiqueta(c, o)}">
                   <option value="">—</option>${o === 'guarnicion' ? opG : opP}
                 </select>
-              </label>`).join('')}
+                ${o === 'primero' ? '' : `<button class="icono quitar" data-quitar-fila aria-label="${t('quitar')}">✕</button>`}
+              </div>`).join('')}
             </div>`).join('')}
         </section>`;
       }).join('')}
@@ -163,19 +165,38 @@ function vistaMenu(el) {
       </div>
     </main>`;
 
-  const marcarBloque = b => b.classList.toggle('con-extra', $$('.extra select', b).some(x => x.value));
+  // Muestra las filas extra que tienen plato y oculta el botón ＋ correspondiente
+  const mostrar = (bloque, o, si) => {
+    $(`[data-fila="${o}"]`, bloque).classList.toggle('visible', si);
+    $(`[data-mas="${o}"]`, bloque).hidden = si;
+  };
   for (const m of menu) {
     const s = $(`select[data-dia="${m.dia}"][data-comida="${m.comida}"][data-orden="${m.orden || 'primero'}"]`, el);
-    if (s) s.value = m.plato_id;
+    if (!s) continue;
+    if (![...s.options].some(op => op.value === m.plato_id)) {
+      const p = D().platos.find(x => x.id === m.plato_id);
+      if (p) s.add(new Option(p.nombre, p.id));
+    }
+    s.value = m.plato_id;
+    if (m.orden && m.orden !== 'primero') mostrar(s.closest('.comida'), m.orden, true);
   }
-  $$('.comida', el).forEach(marcarBloque);
-  $$('[data-mas]', el).forEach(b => b.onclick = () => b.closest('.comida').classList.add('abierto'));
-  $$('select[data-dia]', el).forEach(s => s.onchange = () => guardando(async () => {
+  const guardar = (s, valor) => guardando(async () => {
     const clave = { semana, dia: Number(s.dataset.dia), comida: s.dataset.comida, orden: s.dataset.orden };
     await store.remove('menu', clave);
-    if (s.value) await store.insert('menu', [{ ...clave, plato_id: s.value }]);
-    marcarBloque(s.closest('.comida'));
-  }));
+    if (valor) await store.insert('menu', [{ ...clave, plato_id: valor }]);
+  });
+  $$('[data-mas]', el).forEach(b => b.onclick = () => {
+    const bloque = b.closest('.comida');
+    mostrar(bloque, b.dataset.mas, true);
+    $(`[data-fila="${b.dataset.mas}"] select`, bloque).focus();
+  });
+  $$('[data-quitar-fila]', el).forEach(b => b.onclick = () => {
+    const fila = b.closest('.fila'), s = $('select', fila);
+    if (s.value) guardar(s, '');
+    s.value = '';
+    mostrar(fila.closest('.comida'), fila.dataset.fila, false);
+  });
+  $$('select[data-dia]', el).forEach(s => s.onchange = () => guardar(s, s.value));
   $('#copiar', el).onclick = () => guardando(async () => {
     const ant = D().menu.filter(m => m.semana === addDias(semana, -7));
     if (!ant.length) return toast(t('semanaAnteriorVacia'));
@@ -198,21 +219,24 @@ function vistaPlatos(el) {
     <header class="top"><h1>${t('tab.platos')}</h1></header>
     <main>
       <input type="search" id="buscar" placeholder="${t('buscar')}" autocomplete="off">
+      <h3 class="sub">${t('platosPrincipales')}</h3>
       <ul class="lista-platos" id="lp"></ul>
-      <div class="acciones"><a class="boton primario" href="#plato/nuevo">${t('nuevoPlatoBtn')}</a></div>
+      <a class="boton" href="#plato/nuevo" style="margin-top:10px">${t('nuevoPlatoBtn')}</a>
+      <h3 class="sub">${t('guarniciones')}</h3>
+      <ul class="lista-platos" id="lg"></ul>
+      <a class="boton" href="#plato/nuevo-guarnicion" style="margin-top:10px">${t('nuevaGuarnicionBtn')}</a>
     </main>`;
+  const ingDe = p => D().plato_ingredientes.filter(pi => pi.plato_id === p.id)
+    .map(pi => D().ingredientes.find(i => i.id === pi.ingrediente_id)).filter(Boolean);
   const pintar = q => {
     const nq = norm(q);
-    const ingDe = p => D().plato_ingredientes.filter(pi => pi.plato_id === p.id)
-      .map(pi => D().ingredientes.find(i => i.id === pi.ingrediente_id)).filter(Boolean);
     const items = platosOrdenados().filter(p => !nq || norm(p.nombre).includes(nq) || ingDe(p).some(i => norm(i.nombre).includes(nq)));
-    $('#lp', el).innerHTML = items.map(p => {
-      const ings = ingDe(p);
-      return `<li><a href="#plato/${p.id}">
-        <strong>${esc(p.nombre)}${p.tipo === 'guarnicion' ? ` <span class="etiqueta">${t('tipoGuarnicion')}</span>` : ''}</strong>
-        <small>${esc(ings.map(i => i.nombre).join(', ') || t('sinIngredientes'))}</small>
-      </a></li>`;
-    }).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
+    const html = lista => lista.map(p => `<li><a href="#plato/${p.id}">
+        <strong>${esc(p.nombre)}</strong>
+        <small>${esc(ingDe(p).map(i => i.nombre).join(', ') || t('sinIngredientes'))}</small>
+      </a></li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
+    $('#lp', el).innerHTML = html(items.filter(p => p.tipo !== 'guarnicion'));
+    $('#lg', el).innerHTML = html(items.filter(p => p.tipo === 'guarnicion'));
   };
   $('#buscar', el).oninput = e => pintar(e.target.value);
   pintar('');
@@ -220,8 +244,8 @@ function vistaPlatos(el) {
 
 // ------------------------------------------------------------ Vista: Editar plato
 function vistaPlato(el, id) {
-  const nuevo = id === 'nuevo';
-  const plato = nuevo ? { id: uuid(), nombre: '', raciones: 4, tipo: 'plato' } : D().platos.find(p => p.id === id);
+  const nuevo = id === 'nuevo' || id === 'nuevo-guarnicion';
+  const plato = nuevo ? { id: uuid(), nombre: '', raciones: 4, tipo: id === 'nuevo-guarnicion' ? 'guarnicion' : 'plato' } : D().platos.find(p => p.id === id);
   if (!plato) { location.hash = '#platos'; return; }
   const filas = nuevo ? [] : D().plato_ingredientes.filter(pi => pi.plato_id === plato.id).map(pi => {
     const i = D().ingredientes.find(x => x.id === pi.ingrediente_id);
