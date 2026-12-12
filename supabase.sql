@@ -127,6 +127,14 @@ create policy "ver miembros" on miembros for select to authenticated using (hoga
 drop policy if exists "quitar miembros" on miembros;
 create policy "quitar miembros" on miembros for delete to authenticated using (hogar_id = mi_hogar());
 
+-- Permisos de las tablas para los usuarios con sesión (los proyectos nuevos de
+-- Supabase no los dan por defecto). Lo que ve cada uno lo limitan las políticas.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on ingredientes, platos, plato_ingredientes, menu, lista_extras to authenticated;
+grant select on hogares to authenticated;
+grant select, delete on miembros to authenticated;
+revoke all on ingredientes, platos, plato_ingredientes, menu, lista_extras, hogares, miembros, invitaciones from anon;
+
 -- ---------------------------------------------------------------------
 --  Funciones que llama la app
 -- ---------------------------------------------------------------------
