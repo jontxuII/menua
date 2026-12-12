@@ -422,6 +422,25 @@ function vistaAjustes(el) {
   el.innerHTML = `
     <header class="top"><h1>${t('tab.ajustes')}</h1></header>
     <main>
+      <h3 class="sub">${t('cuenta')}</h3>
+      <section class="tarjeta">
+        ${conectado
+          ? `<p>${t('conectadoComo', { e: esc(cfg.session?.email) })}</p>
+             <button class="boton" id="desconectar">${t('desconectar')}</button>`
+          : `<p>${t('soloDispositivo')}</p>
+             <label class="campo"><span>${t('email')}</span><input id="sb-email" type="email" autocomplete="username" autocapitalize="off"></label>
+             <label class="campo"><span>${t('contrasena')}</span><input id="sb-pass" type="password" autocomplete="current-password"></label>
+             <button class="boton primario" id="conectar">${t('conectar')}</button>
+             <button class="boton" id="registrar">${t('crearCuenta')}</button>
+             <details class="avanzado"><summary>${t('avanzado')}</summary>
+               <label class="campo"><span>${t('urlProyecto')}</span><input id="sb-url" placeholder="https://xxxx.supabase.co" value="${esc(cfg.sbUrl)}" autocapitalize="off" autocomplete="off"></label>
+               <label class="campo"><span>${t('clavePublica')}</span><input id="sb-key" value="${esc(cfg.sbKey)}" autocapitalize="off" autocomplete="off"></label>
+             </details>`}
+      </section>
+
+      ${conectado ? seccionMiembros() : `<h3 class="sub">${t('miembros')}</h3>
+      <section class="tarjeta"><p class="ayuda">${t('miembrosSinSesion')}</p></section>`}
+
       <h3 class="sub">${t('idioma')}</h3>
       <section class="tarjeta">
         <label class="fila"><span class="etq">${t('idioma')}</span><select id="idioma">${Object.entries(IDIOMAS).map(([k, v]) => `<option value="${k}" ${k === getIdioma() ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -434,21 +453,6 @@ function vistaAjustes(el) {
         <label class="fila"><span class="etq">${t('ninoComeComo')}</span><span class="con-sufijo"><input id="factor" type="number" min="0" max="1.5" step="0.05" inputmode="decimal" value="${cfg.factorNino}"> ${t('adultosSufijo')}</span></label>
         <p class="ayuda">${t('total', { n: num(comensales()) })}</p>
       </section>
-
-      <h3 class="sub">${t('dondeDatos')}</h3>
-      <section class="tarjeta">
-        ${conectado
-          ? `<p>${t('conectadoComo', { e: esc(cfg.session?.email) })}</p>
-             <button class="boton" id="desconectar">${t('desconectar')}</button>`
-          : `<p>${t('soloDispositivo')}</p>
-             <label class="campo"><span>${t('urlProyecto')}</span><input id="sb-url" placeholder="https://xxxx.supabase.co" value="${esc(cfg.sbUrl)}" autocapitalize="off" autocomplete="off"></label>
-             <label class="campo"><span>${t('clavePublica')}</span><input id="sb-key" value="${esc(cfg.sbKey)}" autocapitalize="off" autocomplete="off"></label>
-             <label class="campo"><span>${t('email')}</span><input id="sb-email" type="email" autocomplete="username" autocapitalize="off"></label>
-             <label class="campo"><span>${t('contrasena')}</span><input id="sb-pass" type="password" autocomplete="current-password"></label>
-             <button class="boton primario" id="conectar">${t('conectar')}</button>`}
-      </section>
-
-      ${conectado ? seccionMiembros() : ''}
 
       <h3 class="sub">${t('copiaSeguridad')}</h3>
       <section class="tarjeta">
@@ -479,14 +483,19 @@ function vistaAjustes(el) {
       render();
     };
   } else {
-    $('#conectar', el).onclick = async () => {
+    const conectar = async nuevo => {
       const url = $('#sb-url', el).value.trim(), key = $('#sb-key', el).value.trim();
       const email = $('#sb-email', el).value.trim(), pass = $('#sb-pass', el).value;
-      if (!url || !key || !email || !pass) return toast(t('rellenaCampos'));
-      const btn = $('#conectar', el);
+      if (!url || !key) return toast(t('faltaUrlClave'));
+      if (!email || pass.length < 6) return toast(t('rellenaEmailPass'));
+      const btn = $(nuevo ? '#registrar' : '#conectar', el);
+      const txt = btn.textContent;
       btn.disabled = true; btn.textContent = t('conectando');
       try {
-        const session = await SupabaseStore.login(url, key, email, pass);
+        const session = nuevo
+          ? await SupabaseStore.signup(url, key, email, pass)
+          : await SupabaseStore.login(url, key, email, pass);
+        if (!session) { toast(t('confirmaEmailLogin')); btn.disabled = false; btn.textContent = txt; return; }
         Object.assign(cfg, { sbUrl: url, sbKey: key, session }); guardarCfg();
         const remoto = new SupabaseStore(cfg, ses => { cfg.session = ses; guardarCfg(); });
         await remoto.load();
@@ -499,9 +508,11 @@ function vistaAjustes(el) {
         render();
       } catch (e) {
         toast(t('noConectar', { m: e.message }));
-        btn.disabled = false; btn.textContent = t('conectar');
+        btn.disabled = false; btn.textContent = txt;
       }
     };
+    $('#conectar', el).onclick = () => conectar(false);
+    $('#registrar', el).onclick = () => conectar(true);
     $('#importar', el).onchange = async e => {
       const f = e.target.files[0];
       if (!f) return;
