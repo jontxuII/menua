@@ -1,5 +1,6 @@
 import { LocalStore, SupabaseStore, uuid } from './store.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { altoEnHidratos, hidratosPorPersona } from './nutricion.js';
 import { t, tSeccion, tUnidad, getIdioma, setIdioma, IDIOMAS } from './i18n.js';
 
 // ------------------------------------------------------------ Constantes
@@ -67,6 +68,7 @@ const comensales = () => cfg.adultos + cfg.ninos * cfg.factorNino;
 
 let store;
 let semana = semanaInicial();
+let editandoMenu = false; // Menú: vista simple (false) o editable (true)
 const D = () => store.data;
 
 async function iniciarStore() {
@@ -103,10 +105,10 @@ function render() {
 }
 window.addEventListener('hashchange', render);
 
-function cabeceraSemana(titulo) {
+function cabeceraSemana(titulo, boton = '') {
   return `
     <header class="top">
-      <h1>${titulo}</h1>
+      <div class="tit-fila"><h1>${titulo}</h1>${boton}</div>
       <div class="semana">
         <button class="icono" data-sem="-1" aria-label="${t('semAnterior')}">‹</button>
         <span>${fmtSemana(semana)}</span>
@@ -136,12 +138,52 @@ function opcionesPlatos(tipos) {
   return tipos.map(tp => {
     const lista = todos.filter(p => p.tipo === tp);
     if (!lista.length) return '';
-    const ops = lista.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('');
+    const ops = lista.map(p => `<option value="${p.id}">${altoEnHidratos(p, D()) ? '🍞 ' : ''}${esc(p.nombre)}</option>`).join('');
     return tipos.length > 1 ? `<optgroup label="${t('tipos.' + tp)}">${ops}</optgroup>` : ops;
   }).join('');
 }
 
+const marcaHC = p => (altoEnHidratos(p, D()) ? ` <span class="hc" title="${t('altoHidratos')}">🍞</span>` : '');
+
+function vistaMenuLectura(el) {
+  const menu = D().menu.filter(m => m.semana === semana);
+  const hoy = iso(new Date());
+  const platoDe = id => D().platos.find(p => p.id === id);
+  let hayHC = false;
+  const lineas = (dia, c) => ORDENES_DE[c].map(o => {
+    const m = menu.find(x => x.dia === dia && x.comida === c && (x.orden || 'primero') === o);
+    const p = m && platoDe(m.plato_id);
+    if (!p) return '';
+    if (altoEnHidratos(p, D())) hayHC = true;
+    const pre = o === 'guarnicion' ? `<span class="pre">+ </span>` : '';
+    return `<li class="${o}">${pre}${esc(p.nombre)}${marcaHC(p)}</li>`;
+  }).join('');
+  const dias = t('dias').map((dia, i) => {
+    const f = addDias(semana, i);
+    return `
+      <section class="tarjeta dia lectura ${f === hoy ? 'hoy' : ''}">
+        <h2>${dia} <small>${fecha(f).getDate()} ${mes(fecha(f))}</small></h2>
+        ${COMIDAS.map(c => {
+          const l = lineas(i + 1, c);
+          return `<div class="comida-l"><span class="etq">${t(c)}</span>${l ? `<ul>${l}</ul>` : '<span class="nada">—</span>'}</div>`;
+        }).join('')}
+      </section>`;
+  }).join('');
+  el.innerHTML = `
+    ${cabeceraSemana(t('tab.menu'), `<button class="boton-cab" id="editar">${t('modificar')}</button>`)}
+    <main>
+      ${dias}
+      ${hayHC ? `<p class="ayuda">🍞 = ${t('altoHidratosAyuda')}</p>` : ''}
+      <div class="acciones">
+        <a class="boton primario" href="#lista">${t('verLista')}</a>
+      </div>
+    </main>`;
+  $('#editar', el).onclick = () => { editandoMenu = true; render(); };
+  enlazarSemana(el);
+}
+
 function vistaMenu(el) {
+  if (!editandoMenu) return vistaMenuLectura(el);
   const menu = D().menu.filter(m => m.semana === semana);
   const ops = {};
   for (const [k, tipos] of Object.entries(TIPOS_HUECO)) ops[k] = opcionesPlatos(tipos);
@@ -149,7 +191,7 @@ function vistaMenu(el) {
   const hoy = iso(new Date());
   const etiqueta = (c, o) => t(c === 'cena' && o === 'primero' ? 'orden.unico' : `orden.${o}`);
   el.innerHTML = `
-    ${cabeceraSemana(t('tab.menu'))}
+    ${cabeceraSemana(t('tab.menu'), `<button class="boton-cab primario" id="listo">${t('listo')}</button>`)}
     <main>
       ${t('dias').map((dia, i) => {
         const f = addDias(semana, i);
@@ -211,6 +253,7 @@ function vistaMenu(el) {
     mostrar(fila.closest('.comida'), fila.dataset.fila, false);
   });
   $$('select[data-dia]', el).forEach(s => s.onchange = () => guardar(s, s.value));
+  $('#listo', el).onclick = () => { editandoMenu = false; render(); };
   $('#copiar', el).onclick = () => guardando(async () => {
     const ant = D().menu.filter(m => m.semana === addDias(semana, -7));
     if (!ant.length) return toast(t('semanaAnteriorVacia'));
@@ -244,7 +287,7 @@ function vistaPlatos(el) {
     const nq = norm(q);
     const items = platosOrdenados().filter(p => !nq || norm(p.nombre).includes(nq) || ingDe(p).some(i => norm(i.nombre).includes(nq)));
     const html = lista => lista.map(p => `<li><a href="#plato/${p.id}">
-        <strong>${esc(p.nombre)}</strong>
+        <strong>${esc(p.nombre)}${marcaHC(p)}</strong>
         <small>${esc(ingDe(p).map(i => i.nombre).join(', ') || t('sinIngredientes'))}</small>
       </a></li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
     for (const tp of TIPOS) $(`#l-${tp}`, el).innerHTML = html(items.filter(p => p.tipo === tp));
@@ -282,6 +325,7 @@ function vistaPlato(el, id) {
       </section>
       <h3 class="sub">${t('ingredientes')}</h3>
       <p class="ayuda">${t('ayudaDespensa')}</p>
+      ${nuevo ? '' : `<p class="ayuda">${altoEnHidratos(plato, D()) ? '🍞 ' : ''}${t('hidratosEstimados', { n: Math.round(hidratosPorPersona(plato, D())) })}</p>`}
       <div id="filas"></div>
       <button class="boton" id="anadir">${t('anadirIngrediente')}</button>
       <datalist id="dl-ing">${D().ingredientes.map(i => `<option value="${esc(i.nombre)}">`).join('')}</datalist>

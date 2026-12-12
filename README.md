@@ -57,3 +57,7 @@ y abrir http://localhost:8000
 La clave *anon* es pública por diseño: sin iniciar sesión no da acceso a ningún dato
 (lo impiden las políticas de seguridad de `supabase.sql`). La clave *service_role*
 **no** debe ponerse nunca en la app.
+
+## Copyright
+
+© 2026 jontxuII. Todos los derechos reservados. Ver [LICENSE](LICENSE).

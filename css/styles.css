@@ -46,6 +46,20 @@ header.top {
   border-bottom: 0.5px solid var(--linea);
 }
 header.top h1 { margin: 0; font-size: 28px; font-weight: 700; }
+.tit-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.boton-cab { font: inherit; font-size: 15px; font-weight: 600; border: 0; border-radius: 999px; padding: 6px 14px;
+  background: var(--verde-claro); color: var(--verde); cursor: pointer; }
+.boton-cab.primario { background: var(--verde); color: #fff; }
+.dia.lectura h2 { margin-bottom: 4px; }
+.comida-l { display: flex; gap: 10px; padding: 5px 0; }
+.comida-l + .comida-l { border-top: 0.5px solid var(--linea); }
+.comida-l .etq { width: 64px; flex: none; color: var(--suave); font-size: 14px; padding-top: 1px; }
+.comida-l ul { list-style: none; margin: 0; padding: 0; flex: 1; }
+.comida-l li { padding: 1px 0; }
+.comida-l li.guarnicion { color: var(--suave); font-size: 15px; }
+.comida-l .pre { color: var(--suave); }
+.comida-l .nada { color: var(--suave); }
+.hc { font-size: 13px; margin-left: 2px; }
 .volver { display: inline-block; margin-bottom: 2px; font-size: 17px; }
 .semana { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
 .semana span { font-weight: 600; color: var(--suave); }
