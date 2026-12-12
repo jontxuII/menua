@@ -498,8 +498,14 @@ function vistaAjustes(el) {
         if (!session) { toast(t('confirmaEmailLogin')); btn.disabled = false; btn.textContent = txt; return; }
         Object.assign(cfg, { sbUrl: url, sbKey: key, session }); guardarCfg();
         const remoto = new SupabaseStore(cfg, ses => { cfg.session = ses; guardarCfg(); });
+        const pendiente = localStorage.getItem(INV_KEY);
+        if (pendiente) {
+          try { await remoto.rpc('aceptar_invitacion', { p_codigo: pendiente }); toast(t('unidoOk')); }
+          catch (e) { toast(errorTxt(e)); }
+          localStorage.removeItem(INV_KEY);
+        }
         await remoto.load();
-        if (remoto.vacia && !store.vacia &&
+        if (!pendiente && remoto.vacia && !store.vacia &&
             confirm(t('confirmSubir'))) {
           await remoto.replaceAll(store.data);
         }
@@ -535,7 +541,12 @@ function vistaAjustes(el) {
 }
 
 // ------------------------------------------------------------ Miembros de casa
-const errorTxt = e => (/INVITACION_NO_VALIDA/.test(e.message) ? t('invitacionNoValida') : e.message);
+const INV_KEY = 'ms.invitacion';
+const errorTxt = e => {
+  if (!/INVITACION_NO_VALIDA/.test(e.message)) return e.message;
+  localStorage.removeItem(INV_KEY);
+  return t('invitacionNoValida');
+};
 
 function seccionMiembros() {
   if (store.miembros == null) {
@@ -553,11 +564,23 @@ function seccionMiembros() {
       <div id="invitacion"></div>
       <button class="boton primario" id="invitar">${t('invitar')}</button>
       <p class="ayuda">${t('invitarAyuda')}</p>
+    </section>
+    <h3 class="sub">${t('tienesInvitacion')}</h3>
+    <section class="tarjeta">
+      <p class="ayuda">${t('pegarInvitacionAyuda')}</p>
+      <input id="pegar-inv" placeholder="https://…#unirse/…" autocapitalize="off" autocomplete="off">
+      <button class="boton" id="usar-inv" style="margin-top:10px">${t('unirseBoton')}</button>
     </section>`;
 }
 
 function enlazarMiembros(el) {
   if (store.miembros == null) return;
+  $('#usar-inv', el).onclick = () => {
+    const v = $('#pegar-inv', el).value.trim();
+    const codigo = (v.match(/unirse\/([0-9a-f]+)/i) || v.match(/^([0-9a-f]{16,})$/i) || [])[1];
+    if (!codigo) return toast(t('invitacionNoValida'));
+    location.hash = `#unirse/${codigo}`;
+  };
   $('#invitar', el).onclick = async () => {
     const btn = $('#invitar', el);
     btn.disabled = true;
@@ -589,6 +612,8 @@ function enlazarMiembros(el) {
 
 // ------------------------------------------------------------ Vista: Unirse a una casa (enlace de invitación)
 function vistaUnirse(el, codigo) {
+  // Se guarda por si la cuenta se crea o se inicia desde Ajustes
+  if (codigo) localStorage.setItem(INV_KEY, codigo);
   const conectado = store.tipo === 'supabase';
   el.innerHTML = `
     <header class="top"><h1>${t('unirseTitulo')}</h1></header>
@@ -609,6 +634,7 @@ function vistaUnirse(el, codigo) {
 
   const unirse = async remoto => {
     await remoto.rpc('aceptar_invitacion', { p_codigo: codigo });
+    localStorage.removeItem(INV_KEY);
     await remoto.load();
     store = remoto;
     toast(t('unidoOk'));

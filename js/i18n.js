@@ -114,6 +114,8 @@ const TXT = {
     rellenaEmailPass: 'Idatzi posta eta pasahitza (gutxienez 6 karaktere)',
     confirmaEmail: 'Begiratu zure posta eta berretsi kontua. Gero ireki berriro esteka hau eta sakatu “Badut kontua”.',
     unidoOk: 'Etxera batu zara!',
+    tienesInvitacion: 'Gonbidapen bat jaso duzu?',
+    pegarInvitacionAyuda: 'Itsatsi hemen WhatsAppez jaso duzun esteka beste etxe batera batzeko.',
     invitacionNoValida: 'Gonbidapen hau ez da baliozkoa edo iraungi da. Eskatu beste bat.',
   },
 
@@ -220,6 +222,8 @@ const TXT = {
     rellenaEmailPass: 'Escribe el email y la contraseña (mínimo 6 caracteres)',
     confirmaEmail: 'Mira tu correo y confirma la cuenta. Después vuelve a abrir este enlace y pulsa “Ya tengo cuenta”.',
     unidoOk: '¡Te has unido a la casa!',
+    tienesInvitacion: '¿Te han invitado?',
+    pegarInvitacionAyuda: 'Pega aquí el enlace que te llegó por WhatsApp para unirte a otra casa.',
     invitacionNoValida: 'Esta invitación no es válida o ha caducado. Pide otra.',
   },
 };

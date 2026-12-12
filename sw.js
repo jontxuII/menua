@@ -1,6 +1,6 @@
 // Guarda la app en caché para que abra rápido y funcione sin conexión.
 // Sube VERSION cada vez que publiques cambios.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const ARCHIVOS = [
   './', 'index.html', 'manifest.json', 'css/styles.css', 'js/app.js', 'js/store.js', 'js/config.js', 'js/i18n.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
