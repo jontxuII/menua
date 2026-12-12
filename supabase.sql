@@ -1,7 +1,16 @@
 -- =====================================================================
---  Menú semanal · esquema para Supabase (PostgreSQL)
+--  Menú semanal · esquema completo para Supabase (PostgreSQL)
 --  Pégalo entero en Supabase > SQL Editor > New query > Run
+--  Se puede ejecutar más de una vez sin perder datos.
+--
+--  Cada usuario pertenece a una casa (hogar) y solo ve los datos de su
+--  casa. Para entrar en una casa hace falta una invitación (enlace con
+--  código aleatorio, de un solo uso y válido 7 días).
 -- =====================================================================
+
+-- ---------------------------------------------------------------------
+--  1. Tablas de datos
+-- ---------------------------------------------------------------------
 
 -- Catálogo de ingredientes (cada uno con su unidad y su sección del súper)
 create table if not exists ingredientes (
@@ -43,37 +52,135 @@ create table if not exists lista_extras (
 );
 
 -- ---------------------------------------------------------------------
---  Seguridad: solo los usuarios que han iniciado sesión pueden leer y
---  escribir. Con la clave pública (anon) sin login no se ve nada.
+--  2. Casas, miembros e invitaciones
 -- ---------------------------------------------------------------------
-alter table ingredientes       enable row level security;
-alter table platos             enable row level security;
-alter table plato_ingredientes enable row level security;
-alter table menu               enable row level security;
-alter table lista_extras       enable row level security;
+create table if not exists hogares (
+  id      uuid primary key default gen_random_uuid(),
+  nombre  text not null default 'Etxea',
+  creado  timestamptz not null default now()
+);
 
-drop policy if exists "familia" on ingredientes;
-drop policy if exists "familia" on platos;
-drop policy if exists "familia" on plato_ingredientes;
-drop policy if exists "familia" on menu;
-drop policy if exists "familia" on lista_extras;
+create table if not exists miembros (
+  user_id   uuid primary key references auth.users(id) on delete cascade,  -- un usuario, un hogar
+  hogar_id  uuid not null references hogares(id) on delete cascade,
+  email     text
+);
 
-create policy "familia" on ingredientes       for all to authenticated using (true) with check (true);
-create policy "familia" on platos             for all to authenticated using (true) with check (true);
-create policy "familia" on plato_ingredientes for all to authenticated using (true) with check (true);
-create policy "familia" on menu               for all to authenticated using (true) with check (true);
-create policy "familia" on lista_extras       for all to authenticated using (true) with check (true);
+create table if not exists invitaciones (
+  codigo      text primary key,
+  hogar_id    uuid not null references hogares(id) on delete cascade,
+  creada_por  uuid references auth.users(id) on delete set null,
+  caduca      timestamptz not null default now() + interval '7 days',
+  usada_por   uuid references auth.users(id) on delete set null
+);
+
+-- Hogar del usuario que hace la petición
+create or replace function mi_hogar() returns uuid
+language sql stable security definer set search_path = public as $$
+  select hogar_id from miembros where user_id = auth.uid()
+$$;
+
+-- Primer hogar (solo la primera vez): los usuarios que ya existen entran en él
+do $$
+declare h uuid;
+begin
+  if not exists (select 1 from hogares) then
+    insert into hogares (nombre) values ('Etxea') returning id into h;
+    insert into miembros (user_id, hogar_id, email) select id, h, email from auth.users;
+  end if;
+end $$;
+
+-- Cada tabla de datos pertenece a una casa; seguridad: solo los miembros
+-- de esa casa (con sesión iniciada) pueden leer y escribir
+do $$
+declare
+  t text;
+  h uuid := (select id from hogares order by creado limit 1);
+begin
+  foreach t in array array['ingredientes', 'platos', 'plato_ingredientes', 'menu', 'lista_extras'] loop
+    execute format('alter table %I add column if not exists hogar_id uuid references hogares(id) on delete cascade', t);
+    execute format('update %I set hogar_id = %L where hogar_id is null', t, h);
+    execute format('alter table %I alter column hogar_id set default mi_hogar()', t);
+    execute format('alter table %I alter column hogar_id set not null', t);
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists "familia" on %I', t);
+    execute format('drop policy if exists "hogar" on %I', t);
+    execute format('create policy "hogar" on %I for all to authenticated using (hogar_id = mi_hogar()) with check (hogar_id = mi_hogar())', t);
+  end loop;
+end $$;
+
+-- Los nombres de ingredientes y el menú son únicos dentro de cada hogar
+alter table ingredientes drop constraint if exists ingredientes_nombre_key;
+create unique index if not exists ingredientes_hogar_nombre on ingredientes (hogar_id, nombre);
+alter table menu drop constraint if exists menu_pkey;
+alter table menu add constraint menu_pkey primary key (hogar_id, semana, dia, comida);
+
+-- Seguridad de las tablas nuevas
+alter table hogares      enable row level security;
+alter table miembros     enable row level security;
+alter table invitaciones enable row level security;   -- sin políticas: solo a través de las funciones
+
+drop policy if exists "mi hogar" on hogares;
+create policy "mi hogar" on hogares for select to authenticated using (id = mi_hogar());
+drop policy if exists "ver miembros" on miembros;
+create policy "ver miembros" on miembros for select to authenticated using (hogar_id = mi_hogar());
+drop policy if exists "quitar miembros" on miembros;
+create policy "quitar miembros" on miembros for delete to authenticated using (hogar_id = mi_hogar());
 
 -- ---------------------------------------------------------------------
---  Consulta de ejemplo: lista de la compra de una semana para 2,75
---  raciones (2 adultos + 1 niña contando 0,75). La app hace lo mismo.
+--  Funciones que llama la app
 -- ---------------------------------------------------------------------
--- select i.seccion, i.nombre, i.unidad,
---        round(sum(pi.cantidad * 2.75 / p.raciones), 0) as total
--- from menu m
--- join platos p             on p.id = m.plato_id
--- join plato_ingredientes pi on pi.plato_id = p.id
--- join ingredientes i        on i.id = pi.ingrediente_id
--- where m.semana = '2026-12-14'
--- group by i.seccion, i.nombre, i.unidad
--- order by i.seccion, i.nombre;
+
+-- Devuelve el hogar del usuario; si no tiene, le crea uno vacío
+create or replace function asegurar_hogar() returns uuid
+language plpgsql security definer set search_path = public as $$
+declare h uuid;
+begin
+  if auth.uid() is null then raise exception 'NO_SESION'; end if;
+  select hogar_id into h from miembros where user_id = auth.uid();
+  if h is null then
+    insert into hogares default values returning id into h;
+    insert into miembros (user_id, hogar_id, email) values (auth.uid(), h, auth.jwt() ->> 'email');
+  end if;
+  return h;
+end $$;
+
+-- Crea una invitación a mi hogar y devuelve su código
+create or replace function crear_invitacion() returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  h uuid := mi_hogar();
+  c text := replace(gen_random_uuid()::text, '-', '');
+begin
+  if h is null then raise exception 'NO_HOGAR'; end if;
+  delete from invitaciones where caduca < now();
+  insert into invitaciones (codigo, hogar_id, creada_por) values (c, h, auth.uid());
+  return c;
+end $$;
+
+-- Acepta una invitación: el usuario pasa a ese hogar
+create or replace function aceptar_invitacion(p_codigo text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  inv invitaciones%rowtype;
+  viejo uuid;
+begin
+  if auth.uid() is null then raise exception 'NO_SESION'; end if;
+  select * into inv from invitaciones where codigo = p_codigo for update;
+  if not found or inv.usada_por is not null or inv.caduca < now() then
+    raise exception 'INVITACION_NO_VALIDA';
+  end if;
+  select hogar_id into viejo from miembros where user_id = auth.uid();
+  if viejo = inv.hogar_id then return viejo; end if;
+  delete from miembros where user_id = auth.uid();
+  insert into miembros (user_id, hogar_id, email) values (auth.uid(), inv.hogar_id, auth.jwt() ->> 'email');
+  update invitaciones set usada_por = auth.uid() where codigo = p_codigo;
+  -- Si el hogar anterior se queda sin nadie, se borra con sus datos
+  if viejo is not null and not exists (select 1 from miembros where hogar_id = viejo) then
+    delete from hogares where id = viejo;
+  end if;
+  return inv.hogar_id;
+end $$;
+
+revoke execute on function mi_hogar(), asegurar_hogar(), crear_invitacion(), aceptar_invitacion(text) from public, anon;
+grant  execute on function mi_hogar(), asegurar_hogar(), crear_invitacion(), aceptar_invitacion(text) to authenticated;

@@ -83,7 +83,7 @@ export class SupabaseStore extends BaseStore {
     return j.access_token ? sesion(j, email) : null;
   }
 
-  // Llama a una función de la base de datos (supabase-2-hogares.sql)
+  // Llama a una función de la base de datos (supabase.sql)
   async rpc(fn, args = {}) {
     const r = await fetch(`${this.url}/rest/v1/rpc/${fn}`, {
       method: 'POST',
@@ -133,7 +133,7 @@ export class SupabaseStore extends BaseStore {
   }
 
   async load() {
-    // Hogar y miembros (si aún no se ha ejecutado supabase-2-hogares.sql, se sigue sin ellos)
+    // Hogar y miembros (si la base no tiene aún las tablas de casas, se sigue sin ellos)
     try {
       await this.rpc('asegurar_hogar');
       this.miembros = await this._req('GET', 'miembros?select=user_id,email&order=email');

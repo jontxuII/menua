@@ -13,8 +13,7 @@ css/styles.css    Estilos (claro y oscuro)
 js/app.js         Pantallas: Menú, Platos, Lista, Ajustes
 js/store.js       Datos: modo local (localStorage) o Supabase
 js/config.js      URL y clave pública de Supabase
-supabase.sql      Tablas y seguridad para Supabase
-supabase-2-hogares.sql  Casas, miembros e invitaciones (ejecutar después)
+supabase.sql      Tablas, casas, invitaciones y seguridad para Supabase
 js/i18n.js        Textos en euskera y castellano
 icons/            Iconos de la app
 ```
@@ -41,11 +40,10 @@ y abrir http://localhost:8000
 
 ## Invitar a los de casa
 
-1. Ejecuta también `supabase-2-hogares.sql` en el SQL Editor.
-2. **Authentication → Sign In / Providers**: activa *Allow new users to sign up* y
+1. **Authentication → Sign In / Providers**: activa *Allow new users to sign up* y
    desactiva *Confirm email*. Quien se registre sin invitación solo tendrá una casa
    vacía: los datos de cada casa solo los ven sus miembros.
-3. En la app, **Ajustes → Miembros de casa → Invitar** y envía el enlace por WhatsApp.
+2. En la app, **Ajustes → Miembros de casa → Invitar** y envía el enlace por WhatsApp.
    El enlace vale 7 días y una sola vez.
 
 ## Publicar en GitHub Pages e instalar en el iPhone
