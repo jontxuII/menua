@@ -98,6 +98,7 @@ main { padding: 12px 16px 24px; max-width: 700px; margin: 0 auto; }
 .fila .etq:has(+ .con-sufijo) { width: auto; flex: 1; }
 .fila > .con-sufijo { flex: none; }
 
+textarea { font: inherit; color: inherit; background: var(--tarjeta); border: 0; border-radius: var(--radio); padding: 12px 14px; width: 100%; resize: vertical; line-height: 1.4; }
 input, select {
   font: inherit; color: inherit;
   background: var(--campo);

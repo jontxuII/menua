@@ -52,6 +52,7 @@ create table if not exists lista_extras (
 );
 
 -- Primer y segundo plato y guarnición en cada comida, y platos marcados como guarnición
+alter table platos add column if not exists receta text;  -- pasos de la receta (opcional)
 alter table platos add column if not exists tipo text not null default 'segundo';
 alter table platos drop constraint if exists platos_tipo_check;
 update platos set tipo = 'segundo' where tipo not in ('primero', 'segundo', 'guarnicion');

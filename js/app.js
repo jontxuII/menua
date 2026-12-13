@@ -1,6 +1,7 @@
 import { LocalStore, SupabaseStore, uuid } from './store.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { altoEnHidratos, hidratosPorPersona } from './nutricion.js';
+import { INGREDIENTES_BASE } from './ingredientes-base.js';
 import { t, tSeccion, tUnidad, getIdioma, setIdioma, IDIOMAS } from './i18n.js';
 
 // ------------------------------------------------------------ Constantes
@@ -131,7 +132,7 @@ const TIPOS_HUECO = {
   'comida.primero': ['primero', 'segundo'],
   'comida.segundo': ['segundo'],
   'cena.primero': ['segundo', 'primero'],
-  guarnicion: ['guarnicion', 'primero'],
+  guarnicion: ['guarnicion', 'primero', 'segundo'],
 };
 function opcionesPlatos(tipos) {
   const todos = platosOrdenados();
@@ -297,6 +298,13 @@ function vistaPlatos(el) {
 }
 
 // ------------------------------------------------------------ Vista: Editar plato
+// Ingredientes de la casa + predefinidos (sin repetir; manda el de la casa)
+function catalogoIngredientes() {
+  const vistos = new Set(D().ingredientes.map(i => norm(i.nombre)));
+  const base = INGREDIENTES_BASE.filter(([n]) => !vistos.has(norm(n))).map(([nombre, unidad, seccion]) => ({ nombre, unidad, seccion }));
+  return [...D().ingredientes, ...base].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+
 function vistaPlato(el, id) {
   const nuevo = id.startsWith('nuevo');
   const tipoNuevo = TIPOS.find(tp => id === `nuevo-${tp}`) || 'segundo';
@@ -328,7 +336,9 @@ function vistaPlato(el, id) {
       ${nuevo ? '' : `<p class="ayuda">${altoEnHidratos(plato, D()) ? '🍞 ' : ''}${t('hidratosEstimados', { n: Math.round(hidratosPorPersona(plato, D())) })}</p>`}
       <div id="filas"></div>
       <button class="boton" id="anadir">${t('anadirIngrediente')}</button>
-      <datalist id="dl-ing">${D().ingredientes.map(i => `<option value="${esc(i.nombre)}">`).join('')}</datalist>
+      <h3 class="sub">${t('receta')}</h3>
+      <textarea id="receta" rows="8" placeholder="${t('recetaEj')}">${esc(plato.receta || '')}</textarea>
+      <datalist id="dl-ing">${catalogoIngredientes().map(i => `<option value="${esc(i.nombre)}">`).join('')}</datalist>
       <div class="acciones">
         <button class="boton primario" id="guardar">${t('guardar')}</button>
         ${nuevo ? '' : `<button class="boton peligro" id="borrar">${t('borrarPlato')}</button>`}
@@ -336,7 +346,7 @@ function vistaPlato(el, id) {
     </main>`;
 
   const cont = $('#filas', el);
-  const addFila = (f = { nombre: '', cantidad: '', unidad: 'g', seccion: 'Fruta y verdura' }) => {
+  const addFila = (f = { nombre: '', cantidad: '', unidad: '', seccion: '' }) => {
     const div = document.createElement('div');
     div.className = 'tarjeta fila-ing';
     div.innerHTML = `
@@ -346,12 +356,12 @@ function vistaPlato(el, id) {
       </div>
       <div class="l2">
         <input class="i-cant" type="number" min="0" step="any" inputmode="decimal" placeholder="${t('cantidad')}" value="${f.cantidad}">
-        <select class="i-unidad">${UNIDADES.map(u => `<option value="${u}" ${u === f.unidad ? 'selected' : ''}>${tUnidad(u)}</option>`).join('')}</select>
-        <select class="i-seccion">${SECCIONES.map(s => `<option value="${s}" ${s === f.seccion ? 'selected' : ''}>${tSeccion(s)}</option>`).join('')}</select>
+        <select class="i-unidad"><option value="" ${f.unidad ? '' : 'selected'}>${t('unidad')}</option>${UNIDADES.map(u => `<option value="${u}" ${u === f.unidad ? 'selected' : ''}>${tUnidad(u)}</option>`).join('')}</select>
+        <select class="i-seccion"><option value="" ${f.seccion ? '' : 'selected'}>${t('seccion')}</option>${SECCIONES.map(s => `<option value="${s}" ${s === f.seccion ? 'selected' : ''}>${tSeccion(s)}</option>`).join('')}</select>
       </div>`;
     // Si el ingrediente ya existe, rellenar unidad y sección
     $('.i-nombre', div).addEventListener('change', e => {
-      const ex = D().ingredientes.find(i => norm(i.nombre) === norm(e.target.value));
+      const ex = catalogoIngredientes().find(i => norm(i.nombre) === norm(e.target.value));
       if (ex) { $('.i-unidad', div).value = ex.unidad; $('.i-seccion', div).value = ex.seccion; }
     });
     $('.quitar', div).onclick = () => div.remove();
@@ -361,6 +371,10 @@ function vistaPlato(el, id) {
   filas.forEach(addFila);
   if (nuevo) addFila();
   $('#anadir', el).onclick = () => $('.i-nombre', addFila()).focus();
+  // Al tocar un campo, se selecciona todo su texto para poder reescribirlo
+  el.addEventListener('focusin', e => {
+    if (e.target.matches('input:not([type=search])')) setTimeout(() => e.target.select(), 0);
+  });
 
   $('#guardar', el).onclick = () => guardando(async () => {
     const nombre = $('#nombre', el).value.trim();
@@ -375,9 +389,11 @@ function vistaPlato(el, id) {
       const c = Number(String($('.i-cant', div).value).replace(',', '.'));
       if (!n) continue;
       if (!(c > 0)) return toast(t('faltaCantidad', { n }));
+      const unidad = $('.i-unidad', div).value;
+      if (!unidad) return toast(t('faltaUnidad', { n }));
       const k = norm(n);
       const prev = leidas.get(k);
-      leidas.set(k, { nombre: n, cantidad: (prev?.cantidad || 0) + c, unidad: $('.i-unidad', div).value, seccion: $('.i-seccion', div).value });
+      leidas.set(k, { nombre: n, cantidad: (prev?.cantidad || 0) + c, unidad, seccion: $('.i-seccion', div).value || 'Otros' });
     }
 
     // Crear o actualizar ingredientes del catálogo
@@ -395,8 +411,9 @@ function vistaPlato(el, id) {
     }
     await store.insert('ingredientes', nuevos);
     const tipo = $('#tipo', el).value;
-    if (nuevo) await store.insert('platos', [{ id: plato.id, nombre, raciones, tipo }]);
-    else await store.update('platos', plato.id, { nombre, raciones, tipo });
+    const receta = $('#receta', el).value.trim() || null;
+    if (nuevo) await store.insert('platos', [{ id: plato.id, nombre, raciones, tipo, receta }]);
+    else await store.update('platos', plato.id, { nombre, raciones, tipo, receta });
     await store.remove('plato_ingredientes', { plato_id: plato.id });
     await store.insert('plato_ingredientes', relaciones);
     toast(t('platoGuardado'));
