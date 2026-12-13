@@ -64,6 +64,8 @@ const cfg = Object.assign(
 // Si la URL y la clave vienen en config.js, solo hace falta email y contraseña
 if (!cfg.sbUrl) cfg.sbUrl = SUPABASE_URL;
 if (!cfg.sbKey) cfg.sbKey = SUPABASE_KEY;
+// Mínimos diarios por persona (configurables en Ajustes)
+cfg.minimos = { ...MINIMOS_DIA, ...(cfg.minimos || {}) };
 const guardarCfg = () => localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
 const comensales = () => cfg.adultos + cfg.ninos * cfg.factorNino;
 
@@ -171,7 +173,7 @@ function vistaMenuLectura(el) {
       const n = nutrientesPorPersona(p, D());
       for (const k in tot) tot[k] += n[k];
     }
-    const ok = k => tot[k] >= MINIMOS_DIA[k];
+    const ok = k => tot[k] >= cfg.minimos[k];
     const todo = Object.keys(tot).every(ok);
     return `<span class="checks ${todo ? 'todo' : ''}" title="${Object.keys(tot).map(k => `${t('nut.' + k)}: ${Math.round(tot[k])} g`).join(' · ')}">
       ${Object.keys(ICONOS).map(k => `<span class="chk ${ok(k) ? 'ok' : 'no'}">${ICONOS[k]}</span>`).join('')}${todo ? '<span class="chk-todo">✓</span>' : ''}</span>`;
@@ -192,7 +194,7 @@ function vistaMenuLectura(el) {
     <main>
       ${dias}
       ${hayHC ? `<p class="ayuda">🍞 = ${t('altoHidratosAyuda')}</p>` : ''}
-      ${hayChecks ? `<p class="ayuda">${t('checksAyuda', MINIMOS_DIA)}</p>` : ''}
+      ${hayChecks ? `<p class="ayuda">${t('checksAyuda', cfg.minimos)}</p>` : ''}
       <div class="acciones">
         <a class="boton primario" href="#lista">${t('verLista')}</a>
       </div>
@@ -593,6 +595,15 @@ function vistaAjustes(el) {
         <p class="ayuda">${t('total', { n: num(comensales()) })}</p>
       </section>
 
+      <h3 class="sub">${t('minimosTitulo')}</h3>
+      <section class="tarjeta">
+        ${[['hc', '🍞'], ['verdura', '🥦'], ['proteina', '🍗']].map(([k, ic]) => `
+        <label class="fila"><span class="etq">${ic} ${t('nut.' + k)}</span>
+          <span class="con-sufijo"><input data-minimo="${k}" type="number" min="0" step="5" inputmode="numeric" value="${cfg.minimos[k]}"> g</span></label>`).join('')}
+        <p class="ayuda">${t('minimosAyuda')}</p>
+        <button class="boton" id="minimos-def">${t('valoresDefecto')}</button>
+      </section>
+
       <h3 class="sub">${t('copiaSeguridad')}</h3>
       <section class="tarjeta">
         <button class="boton" id="exportar">${t('descargarCopia')}</button>
@@ -611,6 +622,11 @@ function vistaAjustes(el) {
     $('#total', el).textContent = num(comensales());
   };
   ['#adultos', '#ninos', '#factor'].forEach(s => $(s, el).oninput = actualizar);
+  $$('[data-minimo]', el).forEach(i => i.oninput = () => {
+    cfg.minimos[i.dataset.minimo] = Math.max(0, Number(i.value) || 0);
+    guardarCfg();
+  });
+  $('#minimos-def', el).onclick = () => { cfg.minimos = { ...MINIMOS_DIA }; guardarCfg(); render(); };
   $('#idioma', el).onchange = e => { setIdioma(e.target.value); render(); };
 
   if (conectado) {
