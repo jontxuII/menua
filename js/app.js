@@ -1,6 +1,6 @@
 import { LocalStore, SupabaseStore, uuid } from './store.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { altoEnHidratos, hidratosPorPersona } from './nutricion.js';
+import { altoEnHidratos, hidratosPorPersona, nutrientesPorPersona, MINIMOS_DIA } from './nutricion.js';
 import { INGREDIENTES_BASE } from './ingredientes-base.js';
 import { t, tSeccion, tUnidad, getIdioma, setIdioma, IDIOMAS } from './i18n.js';
 
@@ -159,11 +159,28 @@ function vistaMenuLectura(el) {
     const pre = o === 'guarnicion' ? `<span class="pre">+ </span>` : '';
     return `<li class="${o}">${pre}${esc(p.nombre)}${marcaHC(p)}</li>`;
   }).join('');
+  // Comprobación del día: mínimos de hidratos, verdura y proteína (comida + cena)
+  const ICONOS = { hc: '🍞', verdura: '🥦', proteina: '🍗' };
+  let hayChecks = false;
+  const checksDia = dia => {
+    const platos = menu.filter(m => m.dia === dia).map(m => platoDe(m.plato_id)).filter(Boolean);
+    if (!platos.length) return '';
+    hayChecks = true;
+    const tot = { hc: 0, verdura: 0, proteina: 0 };
+    for (const p of platos) {
+      const n = nutrientesPorPersona(p, D());
+      for (const k in tot) tot[k] += n[k];
+    }
+    const ok = k => tot[k] >= MINIMOS_DIA[k];
+    const todo = Object.keys(tot).every(ok);
+    return `<span class="checks ${todo ? 'todo' : ''}" title="${Object.keys(tot).map(k => `${t('nut.' + k)}: ${Math.round(tot[k])} g`).join(' · ')}">
+      ${Object.keys(ICONOS).map(k => `<span class="chk ${ok(k) ? 'ok' : 'no'}">${ICONOS[k]}</span>`).join('')}${todo ? '<span class="chk-todo">✓</span>' : ''}</span>`;
+  };
   const dias = t('dias').map((dia, i) => {
     const f = addDias(semana, i);
     return `
       <section class="tarjeta dia lectura ${f === hoy ? 'hoy' : ''}">
-        <h2>${dia} <small>${fecha(f).getDate()} ${mes(fecha(f))}</small></h2>
+        <h2>${dia} <small>${fecha(f).getDate()} ${mes(fecha(f))}</small>${checksDia(i + 1)}</h2>
         ${COMIDAS.map(c => {
           const l = lineas(i + 1, c);
           return `<div class="comida-l"><span class="etq">${t(c)}</span>${l ? `<ul>${l}</ul>` : '<span class="nada">—</span>'}</div>`;
@@ -175,6 +192,7 @@ function vistaMenuLectura(el) {
     <main>
       ${dias}
       ${hayHC ? `<p class="ayuda">🍞 = ${t('altoHidratosAyuda')}</p>` : ''}
+      ${hayChecks ? `<p class="ayuda">${t('checksAyuda', MINIMOS_DIA)}</p>` : ''}
       <div class="acciones">
         <a class="boton primario" href="#lista">${t('verLista')}</a>
       </div>
