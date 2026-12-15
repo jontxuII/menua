@@ -1,7 +1,7 @@
 import { LocalStore, SupabaseStore, uuid } from './store.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { altoEnHidratos, hidratosPorPersona, nutrientesPorPersona, MINIMOS_DIA } from './nutricion.js';
-import { INGREDIENTES_BASE } from './ingredientes-base.js';
+import { INGREDIENTES_BASE, NOMBRES_EU } from './ingredientes-base.js';
 import { temporadaDe, deTemporada } from './temporada.js';
 import { t, tSeccion, tUnidad, getIdioma, setIdioma, IDIOMAS } from './i18n.js';
 
@@ -21,6 +21,27 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+// ---- Nombres de ingredientes en dos idiomas
+// "nombre" es el nombre en castellano (se usa para nutrientes y temporada) y "nombre_eu" el de euskera.
+// Si falta el de euskera se traduce con el diccionario y, si no está, se deja el castellano.
+const DICC_EU = new Map(Object.entries(NOMBRES_EU).map(([es, eu]) => [norm(es), eu]));
+const nombreEu = i => i.nombre_eu || DICC_EU.get(norm(i.nombre)) || i.nombre;
+const nomIng = i => getIdioma() === 'eu' ? nombreEu(i) : i.nombre;
+const mayus = s => s.charAt(0).toUpperCase() + s.slice(1);
+// Busca un ingrediente por su nombre en cualquiera de los dos idiomas
+function buscarIngrediente(lista, txt) {
+  const n = norm(txt);
+  return lista.find(i => norm(i.nombre) === n) || lista.find(i => norm(nombreEu(i)) === n);
+}
+// Ingrediente nuevo a partir de lo escrito: si viene del catálogo, con sus dos nombres
+function ingredienteNuevo(txt, base, unidad, seccion) {
+  const escrito = mayus(txt.trim());
+  if (base) return { id: uuid(), nombre: base.nombre, nombre_eu: nombreEu(base), unidad, seccion };
+  return getIdioma() === 'eu' ? { id: uuid(), nombre: escrito, nombre_eu: escrito, unidad, seccion }
+    : { id: uuid(), nombre: escrito, nombre_eu: null, unidad, seccion };
+}
+const opcionesIng = () => catalogoIngredientes().map(i => `<option value="${esc(nomIng(i))}">`).join('');
 const num = n => Number(n).toLocaleString('es-ES', { maximumFractionDigits: 2 });
 
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -96,12 +117,12 @@ async function guardando(fn) {
 }
 
 // ------------------------------------------------------------ Router
-const vistas = { importar: vistaImportar, simple: vistaSimple, menu: vistaMenu, platos: vistaPlatos, plato: vistaPlato, lista: vistaLista, ajustes: vistaAjustes, unirse: vistaUnirse };
+const vistas = { ingredientes: vistaIngredientes, importar: vistaImportar, simple: vistaSimple, menu: vistaMenu, platos: vistaPlatos, plato: vistaPlato, lista: vistaLista, ajustes: vistaAjustes, unirse: vistaUnirse };
 
 function render() {
   const [ruta, arg] = (location.hash.slice(1) || 'menu').split('/');
   const v = vistas[ruta] || vistaMenu;
-  $$('nav.tabs a').forEach(a => a.classList.toggle('activo', a.dataset.tab === ({ plato: 'platos', simple: 'platos', importar: 'platos', unirse: 'ajustes' }[ruta] || ruta)));
+  $$('nav.tabs a').forEach(a => a.classList.toggle('activo', a.dataset.tab === ({ plato: 'platos', simple: 'platos', importar: 'platos', ingredientes: 'platos', unirse: 'ajustes' }[ruta] || ruta)));
   $$('nav.tabs a').forEach(a => { a.querySelector('b').textContent = t(`tab.${a.dataset.tab}`); });
   $('#modo').textContent = store.tipo === 'supabase' ? '☁︎' : '';
   v($('#vista'), arg);
@@ -137,7 +158,7 @@ function verPlato(id) {
   const n = comensales();
   const ings = D().plato_ingredientes.filter(pi => pi.plato_id === p.id).map(pi => {
     const i = D().ingredientes.find(x => x.id === pi.ingrediente_id);
-    return i && { nombre: i.nombre, cant: fmtCantidad(pi.cantidad * n / p.raciones, i.unidad) };
+    return i && { nombre: nomIng(i), cant: fmtCantidad(pi.cantidad * n / p.raciones, i.unidad) };
   }).filter(Boolean).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const pasos = String(p.receta || '').split(/\n+/).map(l => l.replace(/^\s*(\d+[.)-]?|[-•*])\s*/, '').trim()).filter(Boolean);
   const nut = nutrientesPorPersona(p, D());
@@ -519,14 +540,14 @@ function vistaSimple(el) {
         <label class="fila"><span class="etq">${t('seccion')}</span>
           <select id="s-seccion">${SECCIONES.map(s => `<option value="${s}">${tSeccion(s)}</option>`).join('')}</select></label>
       </section>
-      <datalist id="dl-ing">${catalogoIngredientes().map(i => `<option value="${esc(i.nombre)}">`).join('')}</datalist>
+      <datalist id="dl-ing">${opcionesIng()}</datalist>
       <div class="acciones"><button class="boton primario" id="s-guardar">${t('guardar')}</button></div>
     </main>`;
   // Sugerencias según el nombre
   $('#s-nombre', el).addEventListener('change', e => {
-    const ex = catalogoIngredientes().find(i => norm(i.nombre) === norm(e.target.value));
+    const ex = buscarIngrediente(catalogoIngredientes(), e.target.value);
     if (ex) { $('#s-unidad', el).value = ex.unidad; $('#s-seccion', el).value = ex.seccion; }
-    const n = norm(e.target.value);
+    const n = norm(ex ? ex.nombre : e.target.value);
     const sec = ex?.seccion;
     $('#s-cat', el).value = sec === 'Fruta y verdura' && !/patata|batata|boniato|platano/.test(n) ? 'verdura'
       : /arroz|pasta|macarron|espagueti|fideo|patata|batata|pan|cuscus|quinoa|maiz|platano/.test(n) ? 'hc' : 'proteina';
@@ -538,10 +559,10 @@ function vistaSimple(el) {
     const cantidad = Number(String($('#s-cant', el).value).replace(',', '.'));
     if (!nombre) return toast(t('faltaNombre'));
     if (!(cantidad > 0)) return toast(t('faltaCantidad', { n: nombre }));
-    const nombreOk = nombre.charAt(0).toUpperCase() + nombre.slice(1);
-    let ing = D().ingredientes.find(i => norm(i.nombre) === norm(nombre));
+    const nombreOk = mayus(nombre);
+    let ing = buscarIngrediente(D().ingredientes, nombre);
     if (!ing) {
-      ing = { id: uuid(), nombre: nombreOk, unidad: $('#s-unidad', el).value, seccion: $('#s-seccion', el).value };
+      ing = ingredienteNuevo(nombre, buscarIngrediente(catalogoIngredientes(), nombre), $('#s-unidad', el).value, $('#s-seccion', el).value);
       await store.insert('ingredientes', [ing]);
     }
     const plato = { id: uuid(), nombre: nombreOk, raciones: 1, tipo: 'guarnicion', categoria: $('#s-cat', el).value };
@@ -567,7 +588,7 @@ function recetarioActual() {
       ...(p.receta ? { receta: p.receta } : {}), ...(p.categoria ? { categoria: p.categoria } : {}),
       ingredientes: d.plato_ingredientes.filter(pi => pi.plato_id === p.id).map(pi => {
         const i = d.ingredientes.find(x => x.id === pi.ingrediente_id);
-        return i && { nombre: i.nombre, cantidad: pi.cantidad, unidad: i.unidad, seccion: i.seccion };
+        return i && { nombre: i.nombre, ...(i.nombre_eu ? { nombre_eu: i.nombre_eu } : {}), cantidad: pi.cantidad, unidad: i.unidad, seccion: i.seccion };
       }).filter(Boolean),
     })),
   };
@@ -610,7 +631,7 @@ function leerRecetario(texto) {
       ...p,
       ingredientes: j.plato_ingredientes.filter(pi => pi.plato_id === p.id).map(pi => {
         const i = j.ingredientes.find(x => x.id === pi.ingrediente_id);
-        return i && { nombre: i.nombre, cantidad: pi.cantidad, unidad: i.unidad, seccion: i.seccion };
+        return i && { nombre: i.nombre, ...(i.nombre_eu ? { nombre_eu: i.nombre_eu } : {}), cantidad: pi.cantidad, unidad: i.unidad, seccion: i.seccion };
       }).filter(Boolean),
     }));
   }
@@ -631,6 +652,7 @@ function limpiarPlato(p) {
     categoria: ['proteina', 'verdura', 'hc'].includes(p.categoria) ? p.categoria : null,
     ingredientes: (p.ingredientes || []).map(i => ({
       nombre: String(i.nombre || '').trim(),
+      nombre_eu: i.nombre_eu ? String(i.nombre_eu).trim() : null,
       cantidad: Number(i.cantidad) || 0,
       unidad: UNIDADES.includes(i.unidad) ? i.unidad : null,
       seccion: SECCIONES.includes(i.seccion) ? i.seccion : null,
@@ -692,7 +714,7 @@ function vistaImportar(el) {
       ok.disabled = true;
       const catalogo = catalogoIngredientes();
       const ingNuevos = [], platosN = [], relaciones = [];
-      const buscarIng = nombre => D().ingredientes.find(i => norm(i.nombre) === norm(nombre)) || ingNuevos.find(i => norm(i.nombre) === norm(nombre));
+      const buscarIng = nombre => buscarIngrediente(D().ingredientes, nombre) || buscarIngrediente(ingNuevos, nombre);
       for (const { p } of nuevos) {
         const plato = { id: uuid(), nombre: p.nombre, raciones: p.raciones, tipo: p.tipo, receta: p.receta, categoria: p.categoria };
         platosN.push(plato);
@@ -700,8 +722,9 @@ function vistaImportar(el) {
         for (const i of p.ingredientes) {
           let ing = buscarIng(i.nombre);
           if (!ing) {
-            const base = catalogo.find(c => norm(c.nombre) === norm(i.nombre));
-            ing = { id: uuid(), nombre: i.nombre.charAt(0).toUpperCase() + i.nombre.slice(1),
+            const base = buscarIngrediente(catalogo, i.nombre);
+            ing = { id: uuid(), nombre: base?.nombre || mayus(i.nombre),
+              nombre_eu: i.nombre_eu || (base ? nombreEu(base) : null),
               unidad: i.unidad || base?.unidad || 'ud', seccion: i.seccion || base?.seccion || 'Otros' };
             ingNuevos.push(ing);
           }
@@ -729,16 +752,17 @@ function vistaPlatos(el) {
       ${tp === 'guarnicion' ? `<a class="boton primario" href="#simple/nuevo" style="margin-top:10px">${t('nuevoSimple')}</a>` : ''}
       <a class="boton" href="#plato/nuevo-${tp}" style="margin-top:10px">${t('nuevo.' + tp)}</a>`).join('')}
       <h3 class="sub">${t('recetario')}</h3>
-      <a class="boton" href="#importar">${t('importarRecetario')}</a>
+      <a class="boton" href="#ingredientes">${t('ingTitulo')}</a>
+      <a class="boton" href="#importar" style="margin-top:10px">${t('importarRecetario')}</a>
     </main>`;
   const ingDe = p => D().plato_ingredientes.filter(pi => pi.plato_id === p.id)
     .map(pi => D().ingredientes.find(i => i.id === pi.ingrediente_id)).filter(Boolean);
   const pintar = q => {
     const nq = norm(q);
-    const items = platosOrdenados().filter(p => !nq || norm(p.nombre).includes(nq) || ingDe(p).some(i => norm(i.nombre).includes(nq)));
+    const items = platosOrdenados().filter(p => !nq || norm(p.nombre).includes(nq) || ingDe(p).some(i => norm(i.nombre).includes(nq) || norm(nombreEu(i)).includes(nq)));
     const html = lista => lista.map(p => `<li><a href="#plato/${p.id}">
         <strong>${esc(p.nombre)}${marcaHC(p)}</strong>
-        <small>${esc(ingDe(p).map(i => i.nombre).join(', ') || t('sinIngredientes'))}</small>
+        <small>${esc(ingDe(p).map(nomIng).join(', ') || t('sinIngredientes'))}</small>
       </a></li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
     for (const tp of TIPOS) $(`#l-${tp}`, el).innerHTML = html(items.filter(p => p.tipo === tp));
   };
@@ -746,12 +770,63 @@ function vistaPlatos(el) {
   pintar('');
 }
 
+// ------------------------------------------------------------ Vista: Osagaiak (nombres en los dos idiomas)
+function vistaIngredientes(el) {
+  const usos = id => D().plato_ingredientes.filter(pi => pi.ingrediente_id === id).length;
+  const lista = [...D().ingredientes].sort((a, b) => nomIng(a).localeCompare(nomIng(b), getIdioma()));
+  el.innerHTML = `
+    <header class="top">
+      <a class="volver" href="#platos">‹ ${t('tab.platos')}</a>
+      <h1>${t('ingTitulo')}</h1>
+    </header>
+    <main>
+      <p class="ayuda">${t('ingAyuda')}</p>
+      <input id="buscar-ing" type="search" placeholder="${t('ingBuscar')}" autocomplete="off">
+      <div class="ing-cab"><span>Castellano</span><span>Euskara</span></div>
+      <ul class="tarjeta lista-ing">${lista.map(i => `
+        <li data-id="${i.id}">
+          <input class="ing-es" value="${esc(i.nombre)}" autocomplete="off" aria-label="Castellano">
+          <input class="ing-eu${i.nombre_eu ? '' : ' auto'}" value="${esc(nombreEu(i))}" autocomplete="off" aria-label="Euskara">
+          <small>${t('ingUsos', { n: usos(i.id) })}${i.nombre_eu ? '' : ' · ' + t('ingAuto')}</small>
+        </li>`).join('') || `<li class="vacio">${t('ingVacio')}</li>`}</ul>
+      ${lista.length ? `<div class="acciones"><button class="boton primario" id="ing-guardar">${t('guardar')}</button></div>` : ''}
+    </main>`;
+  $('#buscar-ing', el).oninput = e => {
+    const q = norm(e.target.value);
+    $$('.lista-ing li[data-id]', el).forEach(li => {
+      li.hidden = q && !norm($('.ing-es', li).value).includes(q) && !norm($('.ing-eu', li).value).includes(q);
+    });
+  };
+  $$('.ing-eu', el).forEach(inp => inp.addEventListener('input', () => inp.classList.remove('auto')));
+  const btn = $('#ing-guardar', el);
+  if (btn) btn.onclick = () => guardando(async () => {
+    const cambios = [];
+    const vistos = new Map();
+    for (const li of $$('.lista-ing li[data-id]', el)) {
+      const i = D().ingredientes.find(x => x.id === li.dataset.id);
+      const es = mayus($('.ing-es', li).value.trim());
+      const eu = mayus($('.ing-eu', li).value.trim());
+      if (!es) return toast(t('faltaNombre'));
+      if (vistos.has(norm(es))) return toast(t('ingRepetido', { n: es }));
+      vistos.set(norm(es), true);
+      const patch = {};
+      if (es !== i.nombre) patch.nombre = es;
+      // Se guarda el euskera si se ha escrito a mano o si cambia lo que se mostraba
+      if (eu && eu !== (i.nombre_eu || '') && (i.nombre_eu || eu !== nombreEu(i) || patch.nombre)) patch.nombre_eu = eu;
+      if (Object.keys(patch).length) cambios.push([i.id, patch]);
+    }
+    for (const [id, patch] of cambios) await store.update('ingredientes', id, patch);
+    toast(t('ingGuardados', { n: cambios.length }));
+    render();
+  });
+}
+
 // ------------------------------------------------------------ Vista: Editar plato
 // Ingredientes de la casa + predefinidos (sin repetir; manda el de la casa)
 function catalogoIngredientes() {
-  const vistos = new Set(D().ingredientes.map(i => norm(i.nombre)));
+  const vistos = new Set(D().ingredientes.flatMap(i => [norm(i.nombre), norm(nombreEu(i))]));
   const base = INGREDIENTES_BASE.filter(([n]) => !vistos.has(norm(n))).map(([nombre, unidad, seccion]) => ({ nombre, unidad, seccion }));
-  return [...D().ingredientes, ...base].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  return [...D().ingredientes, ...base].sort((a, b) => nomIng(a).localeCompare(nomIng(b), getIdioma()));
 }
 
 function vistaPlato(el, id) {
@@ -761,7 +836,7 @@ function vistaPlato(el, id) {
   if (!plato) { location.hash = '#platos'; return; }
   const filas = nuevo ? [] : D().plato_ingredientes.filter(pi => pi.plato_id === plato.id).map(pi => {
     const i = D().ingredientes.find(x => x.id === pi.ingrediente_id);
-    return { nombre: i.nombre, cantidad: pi.cantidad, unidad: i.unidad, seccion: i.seccion };
+    return { nombre: nomIng(i), cantidad: pi.cantidad, unidad: i.unidad, seccion: i.seccion };
   });
 
   el.innerHTML = `
@@ -797,7 +872,7 @@ function vistaPlato(el, id) {
       <button class="boton" id="anadir">${t('anadirIngrediente')}</button>
       <h3 class="sub">${t('receta')}</h3>
       <textarea id="receta" rows="8" placeholder="${t('recetaEj')}">${esc(plato.receta || '')}</textarea>
-      <datalist id="dl-ing">${catalogoIngredientes().map(i => `<option value="${esc(i.nombre)}">`).join('')}</datalist>
+      <datalist id="dl-ing">${opcionesIng()}</datalist>
       <div class="acciones">
         <button class="boton primario" id="guardar">${t('guardar')}</button>
         ${nuevo ? '' : `<button class="boton peligro" id="borrar">${t('borrarPlato')}</button>`}
@@ -820,7 +895,7 @@ function vistaPlato(el, id) {
       </div>`;
     // Si el ingrediente ya existe, rellenar unidad y sección
     $('.i-nombre', div).addEventListener('change', e => {
-      const ex = catalogoIngredientes().find(i => norm(i.nombre) === norm(e.target.value));
+      const ex = buscarIngrediente(catalogoIngredientes(), e.target.value);
       if (ex) { $('.i-unidad', div).value = ex.unidad; $('.i-seccion', div).value = ex.seccion; }
     });
     $('.quitar', div).onclick = () => div.remove();
@@ -848,7 +923,8 @@ function vistaPlato(el, id) {
       if (!(c > 0)) return toast(t('faltaCantidad', { n }));
       const unidad = $('.i-unidad', div).value;
       if (!unidad) return toast(t('faltaUnidad', { n }));
-      const k = norm(n);
+      const ex = buscarIngrediente(D().ingredientes, n);
+      const k = ex ? ex.id : norm(n);
       const prev = leidas.get(k);
       leidas.set(k, { nombre: n, cantidad: (prev?.cantidad || 0) + c, unidad, seccion: $('.i-seccion', div).value || 'Otros' });
     }
@@ -856,10 +932,11 @@ function vistaPlato(el, id) {
     // Crear o actualizar ingredientes del catálogo
     const relaciones = [];
     const nuevos = [];
-    for (const [k, f] of leidas) {
-      let ing = D().ingredientes.find(i => norm(i.nombre) === k);
+    const catalogo = catalogoIngredientes();
+    for (const f of leidas.values()) {
+      let ing = buscarIngrediente(D().ingredientes, f.nombre) || buscarIngrediente(nuevos, f.nombre);
       if (!ing) {
-        ing = { id: uuid(), nombre: f.nombre.charAt(0).toUpperCase() + f.nombre.slice(1), unidad: f.unidad, seccion: f.seccion };
+        ing = ingredienteNuevo(f.nombre, buscarIngrediente(catalogo, f.nombre), f.unidad, f.seccion);
         nuevos.push(ing);
       } else if (ing.unidad !== f.unidad || ing.seccion !== f.seccion) {
         await store.update('ingredientes', ing.id, { unidad: f.unidad, seccion: f.seccion });
@@ -911,7 +988,7 @@ function calcularLista() {
     grupos.get(s).push(e);
   }
   return SECCIONES.filter(s => grupos.has(s))
-    .map(s => [s, grupos.get(s).sort((a, b) => a.ing.nombre.localeCompare(b.ing.nombre, 'es'))]);
+    .map(s => [s, grupos.get(s).sort((a, b) => nomIng(a.ing).localeCompare(nomIng(b.ing), getIdioma()))]);
 }
 
 function vistaLista(el) {
@@ -939,7 +1016,7 @@ function vistaLista(el) {
       ${grupos.map(([s, items]) => `
         <section class="grupo">
           <h3>${esc(tSeccion(s))}</h3>
-          <ul class="tarjeta">${items.map(e => item(e.ing.id, e.ing.nombre, fmtCantidad(e.cantidad, e.ing.unidad), [...e.platos].join(', '))).join('')}</ul>
+          <ul class="tarjeta">${items.map(e => item(e.ing.id, nomIng(e.ing), fmtCantidad(e.cantidad, e.ing.unidad), [...e.platos].join(', '))).join('')}</ul>
         </section>`).join('')}
       <section class="grupo">
         <h3>${t('anadidoMano')}</h3>
@@ -983,7 +1060,7 @@ function vistaLista(el) {
     for (const [s, items] of grupos) {
       const pend = items.filter(e => !marcados.has(e.ing.id));
       if (!pend.length) continue;
-      lineas.push('', `*${tSeccion(s)}*`, ...pend.map(e => `• ${e.ing.nombre} — ${fmtCantidad(e.cantidad, e.ing.unidad)}`));
+      lineas.push('', `*${tSeccion(s)}*`, ...pend.map(e => `• ${nomIng(e.ing)} — ${fmtCantidad(e.cantidad, e.ing.unidad)}`));
     }
     const pendExtras = extras.filter(x => !marcados.has(x.id));
     if (pendExtras.length) lineas.push('', `*${tSeccion('Otros')}*`, ...pendExtras.map(x => `• ${x.texto}`));
@@ -1323,7 +1400,7 @@ function tirarParaRecargar() {
   // En las pantallas de platos, al tocar un campo se selecciona todo su texto para reescribirlo
   document.addEventListener('focusin', e => {
     const r = location.hash.split('/')[0];
-    if ((r === '#plato' || r === '#simple') && e.target.matches('input:not([type=search]):not([type=email]):not([type=password])')) {
+    if ((r === '#plato' || r === '#simple' || r === '#ingredientes') && e.target.matches('input:not([type=search]):not([type=email]):not([type=password])')) {
       setTimeout(() => e.target.select(), 0);
     }
   });

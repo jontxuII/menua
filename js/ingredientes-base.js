@@ -57,3 +57,72 @@ export const INGREDIENTES_BASE = [
   // Bebidas
   ['Cerveza', 'ml', B],
 ];
+
+// Nombre en euskera de cada ingrediente predefinido (y de otros habituales).
+// Se usa para traducir automáticamente los ingredientes que aún no tienen nombre en euskera.
+// Se puede corregir cada nombre a mano desde Platerak › Osagaiak.
+export const NOMBRES_EU = {
+  // Fruta y verdura
+  'Acelgas': 'Zerbak', 'Aguacate': 'Ahuakatea', 'Ajo': 'Baratxuria', 'Ajo (dientes)': 'Baratxuri-atalak', 'Alcachofa': 'Orburua',
+  'Apio': 'Apioa', 'Batata': 'Batata', 'Berenjena': 'Berenjena', 'Brócoli': 'Brokolia', 'Calabacín': 'Kalabazina',
+  'Calabaza': 'Kalabaza', 'Cebolla': 'Tipula', 'Cebolleta': 'Tipulina', 'Champiñones': 'Txanpinoiak', 'Coliflor': 'Azalorea',
+  'Endivia': 'Endibia', 'Espárragos trigueros': 'Zainzuri berdeak', 'Espinacas': 'Espinakak', 'Guisantes': 'Ilarrak',
+  'Jengibre': 'Jengibrea', 'Judías verdes': 'Babarrun berdeak', 'Lechuga': 'Letxuga', 'Limón': 'Limoia', 'Manzana': 'Sagarra',
+  'Naranja': 'Laranja', 'Patata': 'Patata', 'Patatas': 'Patatak', 'Pepino': 'Pepinoa', 'Perejil': 'Perrexila', 'Pimiento rojo': 'Piper gorria',
+  'Pimiento verde': 'Piper berdea', 'Pimiento': 'Piperra', 'Plátano': 'Platanoa', 'Puerro': 'Porrua', 'Puerros': 'Porruak', 'Rúcula': 'Errukula', 'Setas': 'Perretxikoak',
+  'Tomate': 'Tomatea', 'Tomates': 'Tomateak', 'Tomates cherry': 'Gerezi-tomateak', 'Zanahoria': 'Azenarioa', 'Zanahorias': 'Azenarioak',
+  'Albahaca': 'Albaka', 'Cilantro': 'Martorria',
+  'Fresas': 'Marrubiak', 'Pera': 'Udarea', 'Kiwi': 'Kiwia', 'Uvas': 'Mahatsak', 'Melón': 'Meloia', 'Sandía': 'Angurria',
+  'Nabo': 'Arbia', 'Nabos': 'Arbiak', 'Remolacha': 'Erremolatxa', 'Lima': 'Lima', 'Cebollas': 'Tipulak', 'Ajos': 'Baratxuriak',
+  'Diente de ajo': 'Baratxuri-atala', 'Dientes de ajo': 'Baratxuri-atalak', 'Laurel': 'Ereinotza', 'Romero': 'Erromeroa', 'Tomillo': 'Ezkaia',
+  'Orégano': 'Oreganoa', 'Puerro (blanco)': 'Porrua (zuria)',
+  // Carne
+  'Pechuga de pollo': 'Oilasko-bularkia', 'Muslos de pollo': 'Oilasko-izterrak', 'Pollo entero': 'Oilasko osoa', 'Pollo': 'Oilaskoa',
+  'Alitas de pollo': 'Oilasko-hegalak', 'Carne picada': 'Haragi xehatua', 'Carne picada de ternera': 'Txahal-haragi xehatua',
+  'Filetes de ternera': 'Txahal-xerrak', 'Carne para guisar': 'Gisatzeko haragia', 'Lomo de cerdo': 'Txerri-solomoa',
+  'Solomillo de cerdo': 'Txerri-azpizuna', 'Costillas de cerdo': 'Txerri-saiheskiak', 'Costilla de cerdo': 'Txerri-saihets',
+  'Chuletas de cerdo': 'Txerri-txuletak', 'Chuletas de cordero': 'Arkume-txuletak', 'Pavo (filetes)': 'Indioilarra (xerrak)',
+  'Hamburguesas': 'Hanburgesak', 'Salchichas': 'Saltxitxak', 'Albóndigas': 'Haragi-bolak', 'Conejo': 'Untxia', 'Cerdo': 'Txerria',
+  'Ternera': 'Txahala',
+  // Pescado y marisco
+  'Merluza': 'Legatza', 'Bacalao': 'Bakailaoa', 'Salmón': 'Izokina', 'Lubina': 'Lupia', 'Dorada': 'Urraburua',
+  'Sardinas': 'Sardinak', 'Bonito': 'Hegaluzea', 'Gambas': 'Ganbak', 'Langostinos': 'Otarrainxkak', 'Mejillones': 'Muskuiluak',
+  'Almejas': 'Txirlak', 'Calamares': 'Txipiroiak', 'Sepia': 'Txokoa', 'Rape': 'Zapoa', 'Lenguado': 'Mihi-arraina',
+  // Charcutería y quesos
+  'Chorizo': 'Txorizoa', 'Jamón serrano': 'Urdaiazpiko ondua', 'Jamón cocido': 'Urdaiazpiko egosia', 'Bacon': 'Bacona',
+  'Panceta': 'Hirugiharra', 'Morcilla': 'Odolkia', 'Queso rallado': 'Gazta birrindua', 'Queso fresco': 'Gazta freskoa',
+  'Queso curado': 'Gazta ondua', 'Mozzarella': 'Mozzarella', 'Queso en lonchas': 'Gazta xerratan',
+  'Pavo en lonchas': 'Indioilarra xerratan', 'Queso parmesano': 'Parmesano gazta', 'Queso pecorino': 'Pecorino gazta',
+  'Queso Idiazabal': 'Idiazabal gazta', 'Queso': 'Gazta', 'Guanciale': 'Guanciale',
+  // Lácteos y huevos
+  'Huevos': 'Arrautzak', 'Huevo': 'Arrautza', 'Yemas de huevo': 'Arrautza-gorringoak', 'Leche': 'Esnea',
+  'Leche de almendras': 'Almendra-esnea', 'Leche de avena': 'Oloa-esnea', 'Nata para cocinar': 'Sukaldatzeko esnegaina',
+  'Nata': 'Esnegaina', 'Mantequilla': 'Gurina', 'Yogur natural': 'Jogurt naturala', 'Quesitos': 'Gaztatxoak', 'Queso crema': 'Krema-gazta',
+  // Refrigerados
+  'Masa de pizza': 'Pizza-orea', 'Masa de hojaldre': 'Hostore-orea', 'Masa quebrada': 'Ore hautsia', 'Tofu': 'Tofua',
+  'Gulas': 'Gulak', 'Hummus': 'Hummusa', 'Gazpacho': 'Gazpatxoa',
+  // Despensa
+  'Arroz': 'Arroza', 'Arroz redondo': 'Arroz biribila', 'Arroz basmati': 'Basmati arroza', 'Macarrones': 'Makarroiak',
+  'Espaguetis': 'Espagetiak', 'Fideos': 'Fideoak', 'Tallarines': 'Tallarinak', 'Placas de lasaña': 'Lasaina-xaflak',
+  'Cuscús': 'Kuskusa', 'Quinoa': 'Kinoa', 'Lentejas': 'Dilistak', 'Garbanzos': 'Txitxirioak',
+  'Garbanzos cocidos (bote)': 'Txitxirio egosiak (potoa)', 'Alubias blancas': 'Babarrun zuriak', 'Alubias rojas': 'Babarrun gorriak',
+  'Alubias cocidas (bote)': 'Babarrun egosiak (potoa)', 'Harina': 'Irina', 'Maicena': 'Arto-irina', 'Pan rallado': 'Ogi birrindua',
+  'Tomate frito': 'Tomate frijitua', 'Tomate triturado': 'Tomate birrindua', 'Tomate concentrado': 'Tomate kontzentratua',
+  'Atún en lata': 'Atuna latan', 'Atún': 'Atuna', 'Caldo de pollo': 'Oilasko-salda', 'Caldo de verduras': 'Barazki-salda',
+  'Caldo de pescado': 'Arrain-salda', 'Caldo': 'Salda', 'Pastilla de caldo de pollo': 'Oilasko-salda pastilla',
+  'Salsa de soja': 'Soja-saltsa', 'Vinagre': 'Ozpina', 'Vino blanco': 'Ardo zuria', 'Vino tinto': 'Ardo beltza',
+  'Leche de coco': 'Koko-esnea', 'Azúcar': 'Azukrea', 'Azúcar moreno': 'Azukre beltzarana', 'Miel': 'Eztia', 'Aceitunas': 'Olibak',
+  'Guindillas en vinagre': 'Piperminak ozpinetan', 'Pimientos del piquillo': 'Piquillo piperrak', 'Maíz dulce': 'Arto gozoa',
+  'Champiñones laminados (bote)': 'Txanpinoi xerratuak (potoa)', 'Tortillas de trigo': 'Gari-tortillak', 'Frutos secos': 'Fruitu lehorrak',
+  'Pasas': 'Mahaspasak', 'Levadura': 'Legamia', 'Mayonesa': 'Maionesa', 'Ketchup': 'Ketchupa', 'Mostaza': 'Ziapea',
+  'Curry': 'Curry-a', 'Pimentón': 'Piperrautsa', 'Semillas de sésamo': 'Sesamo-haziak', 'Sésamo': 'Sesamoa',
+  'Aceite de oliva': 'Oliba-olioa', 'Aceite': 'Olioa', 'Sal': 'Gatza', 'Pimienta': 'Piperbeltza', 'Pimienta negra': 'Piperbeltza',
+  'Agua': 'Ura', 'Comino': 'Kumino', 'Canela': 'Kanela',
+  // Congelados
+  'Guisantes congelados': 'Ilar izoztuak', 'Menestra congelada': 'Barazki-nahaste izoztua', 'Espinacas congeladas': 'Espinaka izoztuak',
+  'Gambas congeladas': 'Ganba izoztuak', 'Calamares congelados': 'Txipiroi izoztuak', 'Patatas fritas congeladas': 'Patata frijitu izoztuak',
+  // Panadería
+  'Pan': 'Ogia', 'Pan de molde': 'Moldeko ogia', 'Pan de hamburguesa': 'Hanburgesa-ogia', 'Pan de perrito': 'Txakurtxo-ogia',
+  // Bebidas
+  'Cerveza': 'Garagardoa',
+};

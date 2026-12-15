@@ -52,6 +52,7 @@ create table if not exists lista_extras (
 );
 
 -- Primer y segundo plato y guarnición en cada comida, y platos marcados como guarnición
+alter table ingredientes add column if not exists nombre_eu text;  -- nombre en euskera (opcional)
 alter table platos add column if not exists receta text;  -- pasos de la receta (opcional)
 -- De temporada: null = automático (según los ingredientes), 'si' o 'no' = ajuste manual
 alter table platos add column if not exists temporada text;

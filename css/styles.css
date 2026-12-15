@@ -260,3 +260,12 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
 .miembros small { color: var(--suave); }
 .boton.whatsapp { background: #25d366; color: #fff; }
 .avanzado summary { color: var(--suave); font-size: 14px; margin: 4px 2px 10px; cursor: pointer; }
+
+/* Osagaiak: nombres en dos idiomas */
+.ing-cab { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 4px 4px; font-size: .8rem; color: var(--suave, #777); }
+.lista-ing { list-style: none; padding: 0; }
+.lista-ing li { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 10px; border-bottom: 1px solid rgba(0,0,0,.06); }
+.lista-ing li:last-child { border-bottom: 0; }
+.lista-ing li small { grid-column: 1 / -1; color: var(--suave, #777); font-size: .75rem; }
+.lista-ing input { min-width: 0; }
+.lista-ing input.auto { color: #8a8a8a; font-style: italic; }

@@ -176,10 +176,23 @@ export class SupabaseStore extends BaseStore {
       if (!grupos.has(k)) grupos.set(k, []);
       grupos.get(k).push(limpia);
     }
-    for (const g of grupos.values()) await this._req('POST', t, g);
+    for (const g of grupos.values()) await this._sinEu(g, b => this._req('POST', t, b));
     this._ins(t, rows);
   }
-  async update(t, id, patch) { await this._req('PATCH', `${t}?id=eq.${id}`, patch); this._upd(t, id, patch); }
+  async update(t, id, patch) {
+    await this._sinEu(patch, b => Object.keys(b).length ? this._req('PATCH', `${t}?id=eq.${id}`, b) : null);
+    this._upd(t, id, patch);
+  }
+  // Si aún no se ha ejecutado supabase.sql con la columna nombre_eu, se envía sin ella
+  async _sinEu(body, enviar) {
+    const quitar = x => { const { nombre_eu, ...r } = x; return r; };
+    if (this.faltaEu) body = Array.isArray(body) ? body.map(quitar) : quitar(body);
+    try { return await enviar(body); } catch (e) {
+      if (this.faltaEu || !/nombre_eu/.test(e.message)) throw e;
+      this.faltaEu = true;
+      return enviar(Array.isArray(body) ? body.map(quitar) : quitar(body));
+    }
+  }
   async remove(t, f) {
     await this._req('DELETE', `${t}?${this._filtro(f)}`);
     this._del(t, f);
