@@ -60,6 +60,10 @@ header.top h1 { margin: 0; font-size: 28px; font-weight: 700; }
 .comida-l .pre { color: var(--suave); }
 .comida-l .nada { color: var(--suave); }
 .hc { font-size: 13px; margin-left: 2px; }
+.previa { list-style: none; margin: 0 0 12px; padding: 0; max-height: 50vh; overflow: auto; }
+.previa li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 0.5px solid var(--linea); }
+.previa li small { color: var(--suave); }
+.previa li.repetido { opacity: .5; }
 .dia.lectura h2 { display: flex; align-items: center; gap: 4px; }
 .checks { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 14px; }
 .chk.no { filter: grayscale(1); opacity: .3; }

@@ -96,12 +96,12 @@ async function guardando(fn) {
 }
 
 // ------------------------------------------------------------ Router
-const vistas = { simple: vistaSimple, menu: vistaMenu, platos: vistaPlatos, plato: vistaPlato, lista: vistaLista, ajustes: vistaAjustes, unirse: vistaUnirse };
+const vistas = { importar: vistaImportar, simple: vistaSimple, menu: vistaMenu, platos: vistaPlatos, plato: vistaPlato, lista: vistaLista, ajustes: vistaAjustes, unirse: vistaUnirse };
 
 function render() {
   const [ruta, arg] = (location.hash.slice(1) || 'menu').split('/');
   const v = vistas[ruta] || vistaMenu;
-  $$('nav.tabs a').forEach(a => a.classList.toggle('activo', a.dataset.tab === ({ plato: 'platos', simple: 'platos', unirse: 'ajustes' }[ruta] || ruta)));
+  $$('nav.tabs a').forEach(a => a.classList.toggle('activo', a.dataset.tab === ({ plato: 'platos', simple: 'platos', importar: 'platos', unirse: 'ajustes' }[ruta] || ruta)));
   $$('nav.tabs a').forEach(a => { a.querySelector('b').textContent = t(`tab.${a.dataset.tab}`); });
   $('#modo').textContent = store.tipo === 'supabase' ? '☁︎' : '';
   v($('#vista'), arg);
@@ -501,6 +501,172 @@ function vistaSimple(el) {
   });
 }
 
+// ------------------------------------------------------------ Vista: Importar / exportar recetario
+// Formatos admitidos:
+//  · JSON del propio recetario: { "platos": [ { nombre, tipo, raciones, receta, categoria,
+//      ingredientes: [ { nombre, cantidad, unidad, seccion } ] } ] }
+//  · JSON de la copia de seguridad de Ajustes (platos + ingredientes + plato_ingredientes)
+//  · CSV, una fila por ingrediente: plato;tipo;raciones;ingrediente;cantidad;unidad;seccion
+function recetarioActual() {
+  const d = D();
+  return {
+    formato: 'menu-semanal-recetario', version: 1,
+    platos: platosOrdenados().map(p => ({
+      nombre: p.nombre, tipo: p.tipo, raciones: p.raciones,
+      ...(p.receta ? { receta: p.receta } : {}), ...(p.categoria ? { categoria: p.categoria } : {}),
+      ingredientes: d.plato_ingredientes.filter(pi => pi.plato_id === p.id).map(pi => {
+        const i = d.ingredientes.find(x => x.id === pi.ingrediente_id);
+        return i && { nombre: i.nombre, cantidad: pi.cantidad, unidad: i.unidad, seccion: i.seccion };
+      }).filter(Boolean),
+    })),
+  };
+}
+
+function leerCSV(texto) {
+  const lineas = texto.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
+  if (!lineas.length) return [];
+  const sep = (lineas[0].match(/;/g) || []).length >= (lineas[0].match(/,/g) || []).length ? ';' : ',';
+  const celdas = l => {
+    const out = []; let cur = '', q = false;
+    for (const ch of l) {
+      if (ch === '"') q = !q;
+      else if (ch === sep && !q) { out.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  };
+  let filas = lineas.map(celdas);
+  if (/plato|platera/i.test(filas[0][0])) filas = filas.slice(1); // cabecera
+  const platos = new Map();
+  for (const [plato, tipo, raciones, ing, cant, unidad, seccion] of filas) {
+    if (!plato) continue;
+    if (!platos.has(plato)) platos.set(plato, { nombre: plato, tipo, raciones: Number(String(raciones).replace(',', '.')) || 4, ingredientes: [] });
+    if (ing) platos.get(plato).ingredientes.push({ nombre: ing, cantidad: Number(String(cant).replace(',', '.')) || 0, unidad, seccion });
+  }
+  return [...platos.values()];
+}
+
+function leerRecetario(texto) {
+  const tx = texto.trim();
+  if (!tx.startsWith('{') && !tx.startsWith('[')) return leerCSV(texto);
+  const j = JSON.parse(tx);
+  const lista = Array.isArray(j) ? j : j.platos;
+  if (!Array.isArray(lista)) throw new Error(t('formatoMal'));
+  // Copia de seguridad: platos sin "ingredientes" pero con tablas aparte
+  if (!Array.isArray(j) && Array.isArray(j.plato_ingredientes) && Array.isArray(j.ingredientes)) {
+    return lista.map(p => ({
+      ...p,
+      ingredientes: j.plato_ingredientes.filter(pi => pi.plato_id === p.id).map(pi => {
+        const i = j.ingredientes.find(x => x.id === pi.ingrediente_id);
+        return i && { nombre: i.nombre, cantidad: pi.cantidad, unidad: i.unidad, seccion: i.seccion };
+      }).filter(Boolean),
+    }));
+  }
+  return lista;
+}
+
+// Normaliza los valores de un plato importado
+function limpiarPlato(p) {
+  const tipoTxt = norm(p.tipo || '');
+  const tipo = TIPOS.includes(p.tipo) ? p.tipo
+    : /guarn|osagar/.test(tipoTxt) ? 'guarnicion'
+    : /primer|lehen|1/.test(tipoTxt) ? 'primero' : 'segundo';
+  return {
+    nombre: String(p.nombre || '').trim(),
+    tipo,
+    raciones: Number(p.raciones) > 0 ? Number(p.raciones) : 4,
+    receta: p.receta ? String(p.receta) : null,
+    categoria: ['proteina', 'verdura', 'hc'].includes(p.categoria) ? p.categoria : null,
+    ingredientes: (p.ingredientes || []).map(i => ({
+      nombre: String(i.nombre || '').trim(),
+      cantidad: Number(i.cantidad) || 0,
+      unidad: UNIDADES.includes(i.unidad) ? i.unidad : null,
+      seccion: SECCIONES.includes(i.seccion) ? i.seccion : null,
+    })).filter(i => i.nombre && i.cantidad > 0),
+  };
+}
+
+function vistaImportar(el) {
+  el.innerHTML = `
+    <header class="top">
+      <a class="volver" href="#platos">‹ ${t('tab.platos')}</a>
+      <h1>${t('recetario')}</h1>
+    </header>
+    <main>
+      <section class="tarjeta">
+        <p class="ayuda">${t('importarAyuda')}</p>
+        <label class="boton primario">${t('elegirArchivo')}<input type="file" id="archivo" accept=".json,.csv,application/json,text/csv,text/plain" hidden></label>
+        <div id="vista-previa"></div>
+      </section>
+      <h3 class="sub">${t('exportarTitulo')}</h3>
+      <section class="tarjeta">
+        <p class="ayuda">${t('exportarAyuda')}</p>
+        <button class="boton" id="exportar-rec">${t('exportarRecetario')}</button>
+      </section>
+    </main>`;
+
+  $('#exportar-rec', el).onclick = () => {
+    const blob = new Blob([JSON.stringify(recetarioActual(), null, 2)], { type: 'application/json' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `recetario-${iso(new Date())}.json` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  $('#archivo', el).onchange = async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    let platos;
+    try { platos = leerRecetario(await f.text()).map(limpiarPlato).filter(p => p.nombre); }
+    catch (err) { return toast(t('noLeerCopia', { m: err.message })); }
+    const existentes = new Set(D().platos.map(p => norm(p.nombre)));
+    const vistos = new Set();
+    const items = platos.map(p => {
+      const k = norm(p.nombre);
+      const repetido = existentes.has(k) || vistos.has(k);
+      vistos.add(k);
+      return { p, repetido };
+    });
+    const nuevos = items.filter(x => !x.repetido);
+    $('#vista-previa', el).innerHTML = `
+      <p><strong>${t('importarResumen', { n: nuevos.length, r: items.length - nuevos.length })}</strong></p>
+      <ul class="previa">${items.map(({ p, repetido }) => `
+        <li class="${repetido ? 'repetido' : ''}">
+          <span>${esc(p.nombre)} <small>· ${t('tipo1.' + p.tipo)} · ${p.ingredientes.length} ${t('ingredientes').toLowerCase()}</small></span>
+          ${repetido ? `<small>${t('yaExiste')}</small>` : ''}
+        </li>`).join('')}</ul>
+      ${nuevos.length ? `<button class="boton primario" id="importar-ok">${t('importarN', { n: nuevos.length })}</button>` : ''}`;
+    const ok = $('#importar-ok', el);
+    if (ok) ok.onclick = () => guardando(async () => {
+      ok.disabled = true;
+      const catalogo = catalogoIngredientes();
+      const ingNuevos = [], platosN = [], relaciones = [];
+      const buscarIng = nombre => D().ingredientes.find(i => norm(i.nombre) === norm(nombre)) || ingNuevos.find(i => norm(i.nombre) === norm(nombre));
+      for (const { p } of nuevos) {
+        const plato = { id: uuid(), nombre: p.nombre, raciones: p.raciones, tipo: p.tipo, receta: p.receta, categoria: p.categoria };
+        platosN.push(plato);
+        const usados = new Map();
+        for (const i of p.ingredientes) {
+          let ing = buscarIng(i.nombre);
+          if (!ing) {
+            const base = catalogo.find(c => norm(c.nombre) === norm(i.nombre));
+            ing = { id: uuid(), nombre: i.nombre.charAt(0).toUpperCase() + i.nombre.slice(1),
+              unidad: i.unidad || base?.unidad || 'ud', seccion: i.seccion || base?.seccion || 'Otros' };
+            ingNuevos.push(ing);
+          }
+          usados.set(ing.id, (usados.get(ing.id) || 0) + i.cantidad);
+        }
+        for (const [ingrediente_id, cantidad] of usados) relaciones.push({ plato_id: plato.id, ingrediente_id, cantidad });
+      }
+      await store.insert('ingredientes', ingNuevos);
+      await store.insert('platos', platosN);
+      await store.insert('plato_ingredientes', relaciones);
+      toast(t('importadoOk', { n: platosN.length }));
+      location.hash = '#platos';
+    });
+  };
+}
+
 function vistaPlatos(el) {
   el.innerHTML = `
     <header class="top"><h1>${t('tab.platos')}</h1></header>
@@ -511,6 +677,8 @@ function vistaPlatos(el) {
       <ul class="lista-platos" id="l-${tp}"></ul>
       ${tp === 'guarnicion' ? `<a class="boton primario" href="#simple/nuevo" style="margin-top:10px">${t('nuevoSimple')}</a>` : ''}
       <a class="boton" href="#plato/nuevo-${tp}" style="margin-top:10px">${t('nuevo.' + tp)}</a>`).join('')}
+      <h3 class="sub">${t('recetario')}</h3>
+      <a class="boton" href="#importar">${t('importarRecetario')}</a>
     </main>`;
   const ingDe = p => D().plato_ingredientes.filter(pi => pi.plato_id === p.id)
     .map(pi => D().ingredientes.find(i => i.id === pi.ingrediente_id)).filter(Boolean);
