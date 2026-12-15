@@ -21,6 +21,19 @@ class BaseStore {
   _ins(t, rows) { this.data[t].push(...rows); }
   _upd(t, id, patch) { const r = this.data[t].find(x => x.id === id); if (r) Object.assign(r, patch); }
   _del(t, f) { this.data[t] = this.data[t].filter(r => !this._match(r, f)); }
+  // Sustituye las filas que cumplen el filtro por otras. Antes guarda una copia de seguridad
+  // en el dispositivo (ms.respaldo) y, si algo falla en la nube, vuelve a poner las de antes.
+  async reemplazar(t, f, nuevas) {
+    const viejas = this.data[t].filter(r => this._match(r, f)).map(r => ({ ...r }));
+    try { localStorage.setItem('ms.respaldo', JSON.stringify({ fecha: new Date().toISOString(), tabla: t, filas: viejas })); } catch {}
+    await this.remove(t, f);
+    try {
+      await this.insert(t, nuevas);
+    } catch (e) {
+      try { await this.insert(t, viejas); } catch (e2) { console.error('No se pudo restaurar', e2); }
+      throw e;
+    }
+  }
   // Filas antiguas (antes de primer/segundo plato y guarniciones)
   _normalizar() {
     for (const m of this.data.menu) m.orden ||= 'primero';
@@ -153,7 +166,19 @@ export class SupabaseStore extends BaseStore {
     for (const pi of this.data.plato_ingredientes) pi.cantidad = Number(pi.cantidad);
     this._normalizar();
   }
-  async insert(t, rows) { if (rows.length) await this._req('POST', t, rows); this._ins(t, rows); }
+  // La API exige que todas las filas de un envío tengan las mismas columnas: se agrupan por
+  // columnas y no se envía hogar_id (lo pone la base de datos).
+  async insert(t, rows) {
+    const grupos = new Map();
+    for (const r of rows) {
+      const { hogar_id, ...limpia } = r;
+      const k = Object.keys(limpia).sort().join(',');
+      if (!grupos.has(k)) grupos.set(k, []);
+      grupos.get(k).push(limpia);
+    }
+    for (const g of grupos.values()) await this._req('POST', t, g);
+    this._ins(t, rows);
+  }
   async update(t, id, patch) { await this._req('PATCH', `${t}?id=eq.${id}`, patch); this._upd(t, id, patch); }
   async remove(t, f) {
     await this._req('DELETE', `${t}?${this._filtro(f)}`);

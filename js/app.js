@@ -226,10 +226,7 @@ async function moverDia(desde, hasta) {
   const nuevoDia = {}; // día antiguo -> día nuevo
   orden.forEach((viejo, i) => { nuevoDia[viejo] = i + 1; });
   const filas = D().menu.filter(m => m.semana === semana);
-  await guardando(async () => {
-    await store.remove('menu', { semana });
-    await store.insert('menu', filas.map(m => ({ ...m, dia: nuevoDia[m.dia] })));
-  });
+  await guardando(() => store.reemplazar('menu', { semana }, filas.map(m => ({ ...m, dia: nuevoDia[m.dia] }))));
   render();
 }
 
@@ -433,8 +430,7 @@ function vistaMenu(el) {
     const ant = D().menu.filter(m => m.semana === addDias(semana, -7));
     if (!ant.length) return toast(t('semanaAnteriorVacia'));
     if (menu.length && !confirm(t('confirmSustituir'))) return;
-    await store.remove('menu', { semana });
-    await store.insert('menu', ant.map(m => ({ ...m, semana })));
+    await store.reemplazar('menu', { semana }, ant.map(m => ({ ...m, semana })));
     render();
   });
   $('#vaciar', el).onclick = () => guardando(async () => {
