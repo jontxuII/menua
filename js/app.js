@@ -126,6 +126,42 @@ function enlazarSemana(el) {
 
 const platosOrdenados = () => [...D().platos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
+// ------------------------------------------------------------ Ficha de un plato (solo lectura)
+function verPlato(id) {
+  const p = D().platos.find(x => x.id === id);
+  if (!p) return;
+  const n = comensales();
+  const ings = D().plato_ingredientes.filter(pi => pi.plato_id === p.id).map(pi => {
+    const i = D().ingredientes.find(x => x.id === pi.ingrediente_id);
+    return i && { nombre: i.nombre, cant: fmtCantidad(pi.cantidad * n / p.raciones, i.unidad) };
+  }).filter(Boolean).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const pasos = String(p.receta || '').split(/\n+/).map(l => l.replace(/^\s*(\d+[.)-]?|[-•*])\s*/, '').trim()).filter(Boolean);
+  const nut = nutrientesPorPersona(p, D());
+  const capa = document.createElement('div');
+  capa.className = 'ficha-capa';
+  capa.innerHTML = `
+    <article class="ficha" role="dialog" aria-modal="true" aria-label="${esc(p.nombre)}">
+      <button class="icono cerrar" aria-label="${t('cerrar')}">✕</button>
+      <p class="ficha-tipo">${t('tipo1.' + p.tipo)}${deTemporada(p, D()) ? ` · 🌱 ${t('deTemporada')}` : ''}</p>
+      <h2>${esc(p.nombre)}</h2>
+      <p class="ficha-nut">🍞 ${Math.round(nut.hc)} g · 🥦 ${Math.round(nut.verdura)} g · 🍗 ${Math.round(nut.proteina)} g <small>${t('porPersona')}</small></p>
+      <h3>${t('ingredientes')} <small>${t('paraCasa', { n: num(n) })}</small></h3>
+      ${ings.length ? `<ul class="ficha-ings">${ings.map(i => `<li><span>${esc(i.nombre)}</span><span>${i.cant}</span></li>`).join('')}</ul>`
+        : `<p class="ayuda">${t('sinIngredientes')}</p>`}
+      <p class="ayuda">${t('recetaOriginal', { n: num(p.raciones) })}</p>
+      ${pasos.length ? `<h3>${t('pasoAPaso')}</h3><ol class="ficha-pasos">${pasos.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+      <a class="boton" href="#plato/${p.id}" id="ficha-editar">${t('editarPlato')}</a>
+    </article>`;
+  const cerrar = () => { capa.classList.remove('abierta'); setTimeout(() => capa.remove(), 200); removeEventListener('keydown', esc_); };
+  const esc_ = e => { if (e.key === 'Escape') cerrar(); };
+  capa.addEventListener('click', e => { if (e.target === capa) cerrar(); });
+  $('.cerrar', capa).onclick = cerrar;
+  $('#ficha-editar', capa).onclick = () => cerrar();
+  addEventListener('keydown', esc_);
+  document.body.append(capa);
+  requestAnimationFrame(() => capa.classList.add('abierta'));
+}
+
 // ------------------------------------------------------------ Vista: Menú
 // Platos fijos de cada comida: la comida lleva 1º y 2º; la cena, un plato.
 // Además, cada comida admite hasta 5 guarniciones (osagarriak), cada una con su ración.
@@ -172,7 +208,8 @@ function vistaMenuLectura(el) {
       if (altoEnHidratos(p, D())) hayHC = true;
       const g = esGuarn(m.orden);
       const r = racionDe(m) !== 1 ? ` <small class="racion">(${txtRacion(racionDe(m))})</small>` : '';
-      return `<li class="${g ? 'guarnicion' : ''}">${g ? '<span class="pre">+ </span>' : ''}${esc(p.nombre)}${r}${marcaHC(p)}</li>`;
+      const ver = g ? '' : ` <button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">👁</button>`;
+      return `<li class="${g ? 'guarnicion' : ''}">${g ? '<span class="pre">+ </span>' : ''}${esc(p.nombre)}${r}${marcaHC(p)}${ver}</li>`;
     }).join('');
   };
   // Comprobación del día: mínimos de hidratos, verdura y proteína (comida + cena)
@@ -216,6 +253,7 @@ function vistaMenuLectura(el) {
       </div>
     </main>`;
   $('#editar', el).onclick = () => { editandoMenu = true; render(); };
+  $$('[data-ver]', el).forEach(b => b.onclick = e => { e.stopPropagation(); verPlato(b.dataset.ver); });
   enlazarSemana(el);
   arrastrarDias(el);
 }
@@ -352,6 +390,7 @@ function vistaMenu(el) {
                 <select data-dia="${i + 1}" data-comida="${c}" data-orden="${o}" aria-label="${t(c)} · ${etiqueta(c, o)}">
                   <option value="">—</option>${ops[`${c}.${o}`]}
                 </select>
+                <button class="ver" data-ver-sel aria-label="${t('verPlato')}" hidden>👁</button>
                 ${o === 'primero' ? '' : `<button class="icono quitar" data-quitar-fila aria-label="${t('quitar')}">✕</button>`}
               </div>`).join('')}
               <div class="guarns">${guarns.map(m => filaGuarn(i + 1, c, m.orden, m.plato_id, racionDe(m))).join('')}</div>
@@ -429,6 +468,14 @@ function vistaMenu(el) {
     $('select', fila).focus();
   });
   $('#listo', el).onclick = () => { editandoMenu = false; render(); };
+  // Ojo para ver la ficha del primer o segundo plato elegido
+  $$('[data-ver-sel]', el).forEach(b => {
+    const s = $('select', b.closest('.fila'));
+    const act = () => { b.hidden = !s.value; };
+    act();
+    s.addEventListener('change', act);
+    b.onclick = () => verPlato(s.value);
+  });
   $('#copiar', el).onclick = () => guardando(async () => {
     const ant = D().menu.filter(m => m.semana === addDias(semana, -7));
     if (!ant.length) return toast(t('semanaAnteriorVacia'));

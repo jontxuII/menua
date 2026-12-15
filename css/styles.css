@@ -60,6 +60,29 @@ header.top h1 { margin: 0; font-size: 28px; font-weight: 700; }
 .comida-l .pre { color: var(--suave); }
 .comida-l .nada { color: var(--suave); }
 .hc { font-size: 13px; margin-left: 2px; }
+.ver { font: inherit; font-size: 15px; background: none; border: 0; padding: 0 4px; cursor: pointer; opacity: .75; vertical-align: 1px; }
+.comida .fila .ver { flex: none; min-width: 32px; min-height: 40px; }
+.ficha-capa { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0); display: flex; align-items: flex-end; justify-content: center;
+  transition: background .2s; }
+.ficha-capa.abierta { background: rgba(0,0,0,.4); }
+.ficha { position: relative; background: var(--tarjeta); width: 100%; max-width: 640px; max-height: 88vh; overflow: auto;
+  border-radius: 18px 18px 0 0; padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
+  transform: translateY(100%); transition: transform .22s ease-out; }
+.ficha-capa.abierta .ficha { transform: none; }
+.ficha .cerrar { position: absolute; top: 8px; right: 8px; font-size: 18px; color: var(--suave); }
+.ficha-tipo { margin: 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--verde); }
+.ficha h2 { margin: 4px 36px 6px 0; font-size: 24px; line-height: 1.2; }
+.ficha h3 { margin: 18px 0 8px; font-size: 16px; }
+.ficha h3 small { font-weight: 400; color: var(--suave); font-size: 13px; }
+.ficha-nut { margin: 0; color: var(--suave); font-size: 14px; }
+.ficha-ings { list-style: none; margin: 0; padding: 0; }
+.ficha-ings li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 0.5px solid var(--linea); }
+.ficha-ings li span:last-child { font-weight: 600; white-space: nowrap; }
+.ficha-pasos { margin: 0 0 16px; padding-left: 0; list-style: none; counter-reset: paso; }
+.ficha-pasos li { counter-increment: paso; position: relative; padding: 0 0 12px 36px; line-height: 1.45; }
+.ficha-pasos li::before { content: counter(paso); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--verde-claro); color: var(--verde); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.ficha .boton { margin-top: 8px; background: var(--campo); }
 .previa { list-style: none; margin: 0 0 12px; padding: 0; max-height: 50vh; overflow: auto; }
 .previa li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 0.5px solid var(--linea); }
 .previa li small { color: var(--suave); }
