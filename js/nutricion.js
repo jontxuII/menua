@@ -69,11 +69,14 @@ function infoIngrediente(ing) {
 // Gramos por persona de hidratos, proteína y verdura de un plato
 export function nutrientesPorPersona(plato, data) {
   const r = { hc: 0, proteina: 0, verdura: 0 };
+  // Si el plato tiene categoría (alimentos simples) y no se reconoce el ingrediente, se usan valores medios
+  const RESPALDO = { proteina: { hc: 0, prot: 20 }, hc: { hc: 25, prot: 3 }, verdura: { hc: 0, prot: 0, verdura: true } };
   for (const pi of data.plato_ingredientes) {
     if (pi.plato_id !== plato.id) continue;
     const ing = data.ingredientes.find(i => i.id === pi.ingrediente_id);
     if (!ing) continue;
-    const info = infoIngrediente(ing);
+    let info = infoIngrediente(ing);
+    if (plato.categoria && !info.hc && !info.prot && !info.verdura) info = { ...info, verdura: false, ...RESPALDO[plato.categoria] };
     const gramos = ing.unidad === 'ud' ? pi.cantidad * info.pesoUd : pi.cantidad;
     r.hc += gramos * info.hc / 100;
     r.proteina += gramos * info.prot / 100;

@@ -53,12 +53,20 @@ create table if not exists lista_extras (
 
 -- Primer y segundo plato y guarnición en cada comida, y platos marcados como guarnición
 alter table platos add column if not exists receta text;  -- pasos de la receta (opcional)
+-- Categoría de los alimentos simples (guarniciones): proteina, verdura o hc
+alter table platos add column if not exists categoria text;
+alter table platos drop constraint if exists platos_categoria_check;
+alter table platos add constraint platos_categoria_check check (categoria is null or categoria in ('proteina', 'verdura', 'hc'));
 alter table platos add column if not exists tipo text not null default 'segundo';
 alter table platos drop constraint if exists platos_tipo_check;
 update platos set tipo = 'segundo' where tipo not in ('primero', 'segundo', 'guarnicion');
 alter table platos alter column tipo set default 'segundo';
 alter table platos add constraint platos_tipo_check check (tipo in ('primero', 'segundo', 'guarnicion'));
-alter table menu   add column if not exists orden text not null default 'primero' check (orden in ('primero', 'segundo', 'guarnicion'));
+alter table menu   add column if not exists orden text not null default 'primero';
+-- Hasta 5 guarniciones por comida, cada una con su ración (½, 1, 1½…)
+alter table menu drop constraint if exists menu_orden_check;
+alter table menu add constraint menu_orden_check check (orden in ('primero', 'segundo', 'guarnicion', 'guarnicion2', 'guarnicion3', 'guarnicion4', 'guarnicion5'));
+alter table menu add column if not exists racion numeric not null default 1 check (racion > 0);
 
 -- ---------------------------------------------------------------------
 --  2. Casas, miembros e invitaciones

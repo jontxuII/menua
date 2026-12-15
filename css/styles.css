@@ -92,6 +92,13 @@ main { padding: 12px 16px 24px; max-width: 700px; margin: 0 auto; }
 .comida .fila.extra { display: none; }
 .comida .fila.extra.visible { display: flex; }
 .comida .fila .quitar { min-width: 32px; font-size: 16px; color: var(--suave); }
+.comida .fila .racion { flex: none; width: 58px; padding-right: 6px; text-align: center; }
+.mas[hidden], [hidden] { display: none !important; }
+.racion small, small.racion { color: var(--suave); }
+.dia.lectura { transition: box-shadow .15s, transform .05s; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.dia.arrastrando { position: relative; z-index: 30; box-shadow: 0 10px 30px rgba(0,0,0,.25); opacity: .95; }
+.dia.destino { box-shadow: 0 0 0 2px var(--verde); }
+body.sin-seleccion { -webkit-user-select: none; user-select: none; }
 .etiqueta { font-size: 11px; font-weight: 600; color: var(--verde); background: var(--verde-claro); border-radius: 6px; padding: 1px 6px; vertical-align: 2px; }
 #ptr { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 6px); z-index: 20; text-align: center; pointer-events: none;
   font-size: 13px; color: var(--suave); opacity: 0; transition: opacity .15s; }
