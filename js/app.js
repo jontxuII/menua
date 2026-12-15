@@ -127,6 +127,10 @@ function enlazarSemana(el) {
 const platosOrdenados = () => [...D().platos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
 // ------------------------------------------------------------ Ficha de un plato (solo lectura)
+// Icono del botón que abre la ficha. Para usar un emoji en su lugar: const ICONO_VER = '📖';
+const ICONO_VER = `<svg class="ico-ver" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></svg>`;
 function verPlato(id) {
   const p = D().platos.find(x => x.id === id);
   if (!p) return;
@@ -208,7 +212,7 @@ function vistaMenuLectura(el) {
       if (altoEnHidratos(p, D())) hayHC = true;
       const g = esGuarn(m.orden);
       const r = racionDe(m) !== 1 ? ` <small class="racion">(${txtRacion(racionDe(m))})</small>` : '';
-      const ver = g ? '' : ` <button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">👁</button>`;
+      const ver = g ? '' : ` <button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`;
       return `<li class="${g ? 'guarnicion' : ''}">${g ? '<span class="pre">+ </span>' : ''}${esc(p.nombre)}${r}${marcaHC(p)}${ver}</li>`;
     }).join('');
   };
@@ -390,7 +394,7 @@ function vistaMenu(el) {
                 <select data-dia="${i + 1}" data-comida="${c}" data-orden="${o}" aria-label="${t(c)} · ${etiqueta(c, o)}">
                   <option value="">—</option>${ops[`${c}.${o}`]}
                 </select>
-                <button class="ver" data-ver-sel aria-label="${t('verPlato')}" hidden>👁</button>
+                <button class="ver" data-ver-sel aria-label="${t('verPlato')}" hidden>${ICONO_VER}</button>
                 ${o === 'primero' ? '' : `<button class="icono quitar" data-quitar-fila aria-label="${t('quitar')}">✕</button>`}
               </div>`).join('')}
               <div class="guarns">${guarns.map(m => filaGuarn(i + 1, c, m.orden, m.plato_id, racionDe(m))).join('')}</div>
