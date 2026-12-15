@@ -53,6 +53,10 @@ create table if not exists lista_extras (
 
 -- Primer y segundo plato y guarnición en cada comida, y platos marcados como guarnición
 alter table platos add column if not exists receta text;  -- pasos de la receta (opcional)
+-- De temporada: null = automático (según los ingredientes), 'si' o 'no' = ajuste manual
+alter table platos add column if not exists temporada text;
+alter table platos drop constraint if exists platos_temporada_check;
+alter table platos add constraint platos_temporada_check check (temporada is null or temporada in ('si', 'no'));
 -- Categoría de los alimentos simples (guarniciones): proteina, verdura o hc
 alter table platos add column if not exists categoria text;
 alter table platos drop constraint if exists platos_categoria_check;

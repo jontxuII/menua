@@ -2,6 +2,7 @@ import { LocalStore, SupabaseStore, uuid } from './store.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { altoEnHidratos, hidratosPorPersona, nutrientesPorPersona, MINIMOS_DIA } from './nutricion.js';
 import { INGREDIENTES_BASE } from './ingredientes-base.js';
+import { temporadaDe, deTemporada } from './temporada.js';
 import { t, tSeccion, tUnidad, getIdioma, setIdioma, IDIOMAS } from './i18n.js';
 
 // ------------------------------------------------------------ Constantes
@@ -147,12 +148,13 @@ function opcionesPlatos(tipos) {
   return tipos.map(tp => {
     const lista = todos.filter(p => p.tipo === tp);
     if (!lista.length) return '';
-    const ops = lista.map(p => `<option value="${p.id}">${altoEnHidratos(p, D()) ? '🍞 ' : ''}${esc(p.nombre)}</option>`).join('');
+    const ops = lista.map(p => `<option value="${p.id}">${deTemporada(p, D()) ? '🌱 ' : ''}${altoEnHidratos(p, D()) ? '🍞 ' : ''}${esc(p.nombre)}</option>`).join('');
     return tipos.length > 1 ? `<optgroup label="${t('tipos.' + tp)}">${ops}</optgroup>` : ops;
   }).join('');
 }
 
-const marcaHC = p => (altoEnHidratos(p, D()) ? ` <span class="hc" title="${t('altoHidratos')}">🍞</span>` : '');
+const marcaHC = p => (deTemporada(p, D()) ? ` <span class="hc" title="${t('deTemporada')}">🌱</span>` : '')
+  + (altoEnHidratos(p, D()) ? ` <span class="hc" title="${t('altoHidratos')}">🍞</span>` : '');
 const racionDe = m => Number(m.racion) || 1;
 
 function vistaMenuLectura(el) {
@@ -207,6 +209,7 @@ function vistaMenuLectura(el) {
       ${dias}
       ${menu.length ? `<p class="ayuda">↕︎ ${t('arrastrarAyuda')}</p>` : ''}
       ${hayHC ? `<p class="ayuda">🍞 = ${t('altoHidratosAyuda')}</p>` : ''}
+      ${menu.some(m => { const p = platoDe(m.plato_id); return p && deTemporada(p, D()); }) ? `<p class="ayuda">🌱 = ${t('temporadaAyuda')}</p>` : ''}
       ${hayChecks ? `<p class="ayuda">${t('checksAyuda', cfg.minimos)}</p>` : ''}
       <div class="acciones">
         <a class="boton primario" href="#lista">${t('verLista')}</a>
@@ -557,6 +560,14 @@ function vistaPlato(el, id) {
           <select id="tipo">
             ${TIPOS.map(tp => `<option value="${tp}" ${plato.tipo === tp ? 'selected' : ''}>${t('tipo1.' + tp)}</option>`).join('')}
           </select></label>
+        <label class="fila"><span class="etq">🌱 ${t('temporada')}</span>
+          <select id="temporada">
+            ${[['', 'tempAuto'], ['si', 'tempSi'], ['no', 'tempNo']].map(([v, k]) => `<option value="${v}" ${(plato.temporada || '') === v ? 'selected' : ''}>${t(k)}</option>`).join('')}
+          </select></label>
+        ${nuevo ? '' : (() => {
+          const tp = temporadaDe({ ...plato, temporada: null }, D());
+          return tp.estado == null ? '' : `<p class="ayuda">${tp.estado === 'si' ? t('tempAutoSi') : t('tempAutoNo', { l: tp.fuera.join(', ') })}</p>`;
+        })()}
         <label class="fila" id="fila-cat" ${plato.tipo === 'guarnicion' ? '' : 'hidden'}><span class="etq">${t('categoria')}</span>
           <select id="categoria"><option value="">—</option>${CATEGORIAS.map(c => `<option value="${c}" ${plato.categoria === c ? 'selected' : ''}>${t('cat.' + c)}</option>`).join('')}</select></label>
       </section>
@@ -640,8 +651,9 @@ function vistaPlato(el, id) {
     const tipo = $('#tipo', el).value;
     const receta = $('#receta', el).value.trim() || null;
     const categoria = tipo === 'guarnicion' ? ($('#categoria', el).value || null) : null;
-    if (nuevo) await store.insert('platos', [{ id: plato.id, nombre, raciones, tipo, receta, categoria }]);
-    else await store.update('platos', plato.id, { nombre, raciones, tipo, receta, categoria });
+    const temporada = $('#temporada', el).value || null;
+    if (nuevo) await store.insert('platos', [{ id: plato.id, nombre, raciones, tipo, receta, categoria, temporada }]);
+    else await store.update('platos', plato.id, { nombre, raciones, tipo, receta, categoria, temporada });
     await store.remove('plato_ingredientes', { plato_id: plato.id });
     await store.insert('plato_ingredientes', relaciones);
     toast(t('platoGuardado'));
