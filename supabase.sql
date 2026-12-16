@@ -53,6 +53,13 @@ create table if not exists lista_extras (
 
 -- Primer y segundo plato y guarnición en cada comida, y platos marcados como guarnición
 alter table ingredientes add column if not exists nombre_eu text;  -- nombre en euskera (opcional)
+-- Despensa (lo que siempre hay en casa no sale en la lista) y tienda donde se compra
+alter table ingredientes add column if not exists despensa boolean not null default false;
+alter table ingredientes add column if not exists tienda text;
+-- Platos favoritos
+alter table platos add column if not exists favorito boolean not null default false;
+-- Sobras: la comida se hace con lo que sobró y no cuenta en la lista de la compra
+alter table menu add column if not exists sobras boolean not null default false;
 alter table platos add column if not exists receta text;  -- pasos de la receta (opcional)
 -- De temporada: null = automático (según los ingredientes), 'si' o 'no' = ajuste manual
 alter table platos add column if not exists temporada text;
@@ -112,6 +119,21 @@ begin
   end if;
 end $$;
 
+-- Lo marcado en la lista de la compra (compartido por toda la casa)
+create table if not exists lista_marcas (
+  semana    date not null,
+  item      text not null,   -- id del ingrediente o de la línea añadida a mano
+  hogar_id  uuid not null default mi_hogar() references hogares(id) on delete cascade,
+  primary key (hogar_id, semana, item)
+);
+
+-- Foto de cada plato (aparte, para no cargarlas todas al abrir la app)
+create table if not exists platos_fotos (
+  plato_id  uuid primary key references platos(id) on delete cascade,
+  hogar_id  uuid not null default mi_hogar() references hogares(id) on delete cascade,
+  foto      text not null    -- imagen JPEG reducida (data URL)
+);
+
 -- Cada tabla de datos pertenece a una casa; seguridad: solo los miembros
 -- de esa casa (con sesión iniciada) pueden leer y escribir
 do $$
@@ -119,7 +141,7 @@ declare
   t text;
   h uuid := (select id from hogares order by creado limit 1);
 begin
-  foreach t in array array['ingredientes', 'platos', 'plato_ingredientes', 'menu', 'lista_extras'] loop
+  foreach t in array array['ingredientes', 'platos', 'plato_ingredientes', 'menu', 'lista_extras', 'lista_marcas', 'platos_fotos'] loop
     execute format('alter table %I add column if not exists hogar_id uuid references hogares(id) on delete cascade', t);
     execute format('update %I set hogar_id = %L where hogar_id is null', t, h);
     execute format('alter table %I alter column hogar_id set default mi_hogar()', t);
@@ -152,10 +174,10 @@ create policy "quitar miembros" on miembros for delete to authenticated using (h
 -- Permisos de las tablas para los usuarios con sesión (los proyectos nuevos de
 -- Supabase no los dan por defecto). Lo que ve cada uno lo limitan las políticas.
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on ingredientes, platos, plato_ingredientes, menu, lista_extras to authenticated;
+grant select, insert, update, delete on ingredientes, platos, plato_ingredientes, menu, lista_extras, lista_marcas, platos_fotos to authenticated;
 grant select on hogares to authenticated;
 grant select, delete on miembros to authenticated;
-revoke all on ingredientes, platos, plato_ingredientes, menu, lista_extras, hogares, miembros, invitaciones from anon;
+revoke all on ingredientes, platos, plato_ingredientes, menu, lista_extras, lista_marcas, platos_fotos, hogares, miembros, invitaciones from anon;
 
 -- ---------------------------------------------------------------------
 --  Funciones que llama la app

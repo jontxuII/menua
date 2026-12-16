@@ -269,3 +269,63 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
 .lista-ing li small { grid-column: 1 / -1; color: var(--suave, #777); font-size: .75rem; }
 .lista-ing input { min-width: 0; }
 .lista-ing input.auto { color: #8a8a8a; font-style: italic; }
+
+/* ---------- Sobras */
+.mases { flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; }
+.mas.sobras-btn { color: var(--suave); }
+.mas.sobras-btn.activo { color: var(--verde); font-weight: 600; }
+.comida.sobras select, .comida-l.sobras li { opacity: .75; }
+.comida-l .etq small { display: block; font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--verde); }
+
+/* ---------- Favoritos */
+.fav { font: inherit; font-size: 24px; line-height: 1; background: none; border: 0; padding: 0 4px; color: var(--suave); cursor: pointer; vertical-align: -2px; }
+.fav.si { color: #f0b400; }
+.chips { display: flex; gap: 8px; margin: -4px 0 4px; }
+.chip { font: inherit; font-size: 14px; border: 1px solid var(--linea); background: var(--tarjeta); color: var(--texto); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+.chip.activo { background: var(--verde); color: #fff; border-color: var(--verde); }
+.lista-platos li:has(> .ver) { display: flex; align-items: center; }
+.lista-platos li > a { flex: 1; min-width: 0; }
+.interruptor { width: 22px; height: 22px; accent-color: var(--verde); margin-left: auto; }
+
+/* ---------- Ficha: foto y escala */
+.ficha-foto { margin: -6px -4px 12px; }
+.ficha-foto img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 12px; display: block; }
+.escala { display: flex; align-items: center; gap: 6px; margin: -2px 0 6px; color: var(--suave); font-size: 14px; }
+.escala span { margin-right: auto; }
+.escala b { min-width: 28px; text-align: center; color: var(--texto); font-size: 17px; }
+.escala .icono { min-width: 36px; min-height: 36px; border-radius: 50%; background: var(--campo); font-size: 20px; }
+.foto-editor img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 12px; margin-bottom: 10px; display: block; }
+.lista-semanas { list-style: none; margin: 0; padding: 0; }
+.lista-semanas button { font: inherit; text-align: left; width: 100%; background: var(--campo); color: var(--texto); border: 0;
+  border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
+.lista-semanas small { display: block; color: var(--suave); margin-top: 2px; }
+
+/* ---------- Modo cocina */
+.cocina { position: fixed; inset: 0; z-index: 60; background: var(--tarjeta); color: var(--texto); display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.cocina header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 0.5px solid var(--linea); }
+.cocina header h2 { flex: 1; margin: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cocina header span { color: var(--suave); font-variant-numeric: tabular-nums; }
+.c-pagina { flex: 1; overflow: auto; padding: 20px 22px; }
+.c-pagina h3 { font-size: 22px; margin: 0 0 12px; }
+.c-pagina .ficha-ings li { font-size: 21px; padding: 10px 0; }
+.paso-n { color: var(--verde); font-weight: 700; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .04em; font-size: 15px; }
+.paso { font-size: 27px; line-height: 1.4; margin: 0; }
+.cocina footer { display: flex; gap: 10px; padding: 10px 14px; }
+.cocina footer .boton { margin: 0; background: var(--campo); }
+.cocina footer .boton.primario { background: var(--verde); }
+.c-aviso { text-align: center; color: var(--suave); font-size: 12px; margin: 0 0 8px; }
+
+/* ---------- Lista: tiendas y despensa */
+.segmentado { display: flex; background: var(--campo); border-radius: 10px; padding: 2px; margin: 0 0 12px; }
+.segmentado button { flex: 1; font: inherit; font-size: 14px; border: 0; background: none; color: var(--texto); padding: 7px; border-radius: 8px; cursor: pointer; }
+.segmentado button.activo { background: var(--tarjeta); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.item .a-despensa { font-size: 15px; min-width: 34px; opacity: .35; filter: grayscale(1); }
+.despensa summary { font-weight: 600; color: var(--suave); padding: 6px 4px; cursor: pointer; }
+.item.desp { display: flex; align-items: center; gap: 8px; }
+.item.desp .txt { flex: 1; }
+.boton.mini { width: auto; display: inline-block; margin: 0; padding: 6px 10px; font-size: 13px; background: var(--campo); }
+.lista-ing select.ing-tienda { font-size: 13px; padding: 6px; min-width: 0; }
+.ing-desp { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.ing-desp input[type=checkbox], input.interruptor { -webkit-appearance: checkbox; appearance: auto; width: 22px; height: 22px; min-height: 0; padding: 0; flex: none; accent-color: var(--verde); }
+.ing-desp { white-space: nowrap; }

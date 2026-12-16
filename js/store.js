@@ -3,7 +3,10 @@
 
 import { t } from './i18n.js';
 
-export const TABLAS = ['ingredientes', 'platos', 'plato_ingredientes', 'menu', 'lista_extras'];
+export const TABLAS = ['ingredientes', 'platos', 'plato_ingredientes', 'menu', 'lista_extras', 'lista_marcas'];
+
+// Columnas añadidas después: la app sigue funcionando aunque aún no existan en la base de datos
+const OPCIONALES = ['nombre_eu', 'despensa', 'tienda', 'favorito', 'sobras'];
 
 export function uuid() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
@@ -60,8 +63,19 @@ export class LocalStore extends BaseStore {
     // Borrados en cascada, como hace la base de datos
     if (t === 'platos' && f.id) { this._del('plato_ingredientes', { plato_id: f.id }); this._del('menu', { plato_id: f.id }); }
     if (t === 'ingredientes' && f.id) this._del('plato_ingredientes', { ingrediente_id: f.id });
+    if (t === 'platos' && f.id) this.ponerFoto(f.id, null);
     this._save();
   }
+  // Fotos de los platos (aparte de los datos)
+  _fotos() { try { return JSON.parse(localStorage.getItem('ms.fotos') || '{}'); } catch { return {}; } }
+  async foto(platoId) { return this._fotos()[platoId] || null; }
+  async ponerFoto(platoId, foto) {
+    const f = this._fotos();
+    if (foto) f[platoId] = foto; else delete f[platoId];
+    localStorage.setItem('ms.fotos', JSON.stringify(f));
+  }
+  // En el dispositivo no hay nada que traer de fuera
+  async refrescarSemana() { return false; }
   async replaceAll(data) { this.data = { ...vacio(), ...data }; this._normalizar(); this._save(); }
 }
 
@@ -160,7 +174,12 @@ export class SupabaseStore extends BaseStore {
       if (!/asegurar_hogar|miembros|404|PGRST/.test(e.message)) throw e;
       this.miembros = null;
     }
-    const res = await Promise.all(TABLAS.map(t => this._req('GET', `${t}?select=*`)));
+    // lista_marcas puede no existir si aún no se ha ejecutado el supabase.sql nuevo
+    const res = await Promise.all(TABLAS.map(t => this._req('GET', `${t}?select=*`).catch(e => {
+      if (t !== 'lista_marcas') throw e;
+      this.sinMarcas = true;
+      return [];
+    })));
     this.data = Object.fromEntries(TABLAS.map((t, i) => [t, res[i]]));
     for (const p of this.data.platos) p.raciones = Number(p.raciones);
     for (const pi of this.data.plato_ingredientes) pi.cantidad = Number(pi.cantidad);
@@ -176,28 +195,65 @@ export class SupabaseStore extends BaseStore {
       if (!grupos.has(k)) grupos.set(k, []);
       grupos.get(k).push(limpia);
     }
-    for (const g of grupos.values()) await this._sinEu(g, b => this._req('POST', t, b));
+    if (!(t === 'lista_marcas' && this.sinMarcas))
+      for (const g of grupos.values()) await this._sinColumnas(g, b => this._req('POST', t, b));
     this._ins(t, rows);
   }
   async update(t, id, patch) {
-    await this._sinEu(patch, b => Object.keys(b).length ? this._req('PATCH', `${t}?id=eq.${id}`, b) : null);
+    await this._sinColumnas(patch, b => Object.keys(b).length ? this._req('PATCH', `${t}?id=eq.${id}`, b) : null);
     this._upd(t, id, patch);
   }
-  // Si aún no se ha ejecutado supabase.sql con la columna nombre_eu, se envía sin ella
-  async _sinEu(body, enviar) {
-    const quitar = x => { const { nombre_eu, ...r } = x; return r; };
-    if (this.faltaEu) body = Array.isArray(body) ? body.map(quitar) : quitar(body);
-    try { return await enviar(body); } catch (e) {
-      if (this.faltaEu || !/nombre_eu/.test(e.message)) throw e;
-      this.faltaEu = true;
-      return enviar(Array.isArray(body) ? body.map(quitar) : quitar(body));
+  // Columnas nuevas: si aún no se ha ejecutado el supabase.sql que las crea, se envía sin ellas
+  // (se quedan solo en este dispositivo hasta recargar).
+  async _sinColumnas(body, enviar) {
+    this.faltan ||= new Set();
+    const quitar = x => Object.fromEntries(Object.entries(x).filter(([k]) => !this.faltan.has(k)));
+    const limpiar = b => Array.isArray(b) ? b.map(quitar) : quitar(b);
+    for (let intento = 0; ; intento++) {
+      try { return await enviar(limpiar(body)); } catch (e) {
+        const col = /'(\w+)' column/.exec(e.message)?.[1];
+        if (!col || !OPCIONALES.includes(col) || this.faltan.has(col) || intento > 5) throw e;
+        this.faltan.add(col);
+      }
     }
   }
   async remove(t, f) {
+    if (t === 'lista_marcas' && this.sinMarcas) return this._del(t, f);
     await this._req('DELETE', `${t}?${this._filtro(f)}`);
     this._del(t, f);
     if (t === 'platos' && f.id) { this._del('plato_ingredientes', { plato_id: f.id }); this._del('menu', { plato_id: f.id }); }
     if (t === 'ingredientes' && f.id) this._del('plato_ingredientes', { ingrediente_id: f.id });
+  }
+  // Fotos: se piden al abrir un plato y se guardan en memoria
+  async foto(platoId) {
+    this.cacheFotos ||= new Map();
+    if (!this.cacheFotos.has(platoId)) {
+      const r = await this._req('GET', `platos_fotos?select=foto&plato_id=eq.${platoId}`).catch(() => []);
+      this.cacheFotos.set(platoId, r[0]?.foto || null);
+    }
+    return this.cacheFotos.get(platoId);
+  }
+  async ponerFoto(platoId, foto) {
+    this.cacheFotos ||= new Map();
+    await this._req('DELETE', `platos_fotos?plato_id=eq.${platoId}`);
+    if (foto) await this._req('POST', 'platos_fotos', { plato_id: platoId, foto });
+    this.cacheFotos.set(platoId, foto);
+  }
+  // Trae de nuevo el menú, lo añadido a mano y lo marcado de una semana (lo que puede
+  // cambiar otra persona de la casa mientras se hace la compra). Devuelve si ha cambiado algo.
+  async refrescarSemana(semana) {
+    const tablas = ['menu', 'lista_extras', ...(this.sinMarcas ? [] : ['lista_marcas'])];
+    const res = await Promise.all(tablas.map(t => this._req('GET', `${t}?select=*&semana=eq.${semana}`)));
+    let cambio = false;
+    tablas.forEach((t, i) => {
+      const antes = this.data[t].filter(r => r.semana === semana);
+      const clave = rows => JSON.stringify(rows.map(r => JSON.stringify(Object.entries(r).sort())).sort());
+      if (clave(antes) === clave(res[i])) return;
+      cambio = true;
+      this.data[t] = [...this.data[t].filter(r => r.semana !== semana), ...res[i]];
+    });
+    if (cambio) this._normalizar();
+    return cambio;
   }
   // Sube todos los datos (p. ej. los del modo local) a una base vacía
   async replaceAll(data) {
