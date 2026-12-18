@@ -623,40 +623,70 @@ function vistaMenu(el) {
   });
   $('#copiar', el).onclick = () => elegirSemanaACopiar();
   $('#auto', el).onclick = () => proponerMenu();
-  // Sobras: la comida se hace con lo que sobró (si está vacía, se trae la cena del día anterior)
-  $$('[data-sobras]', el).forEach(b => b.onclick = () => guardando(async () => {
+  // Sobras: desde una comida con platos se elige a qué comida de los 7 días siguientes pasan las sobras.
+  // En una comida que ya es de sobras, el botón quita la marca.
+  $$('[data-sobras]', el).forEach(b => b.onclick = () => {
     const bloque = b.closest('.comida');
     const dia = Number(bloque.dataset.dia), comida = bloque.dataset.comida;
     const filtro = { semana, dia, comida };
     const filas = D().menu.filter(m => store._match(m, filtro));
-    const activar = !bloque.classList.contains('sobras');
-    if (activar && !filas.length) {
-      const [semAnt, diaAnt, comAnt] = comida === 'comida'
-        ? (dia === 1 ? [addDias(semana, -7), 7, 'cena'] : [semana, dia - 1, 'cena'])
-        : [semana, dia, 'comida'];
-      const origen = D().menu.filter(m => m.semana === semAnt && m.dia === diaAnt && m.comida === comAnt);
-      if (!origen.length) return toast(t('sobrasSinOrigen'));
-      const nuevas = [];
-      for (const m of origen) {
-        const p = D().platos.find(x => x.id === m.plato_id);
-        let orden = m.orden;
-        if (!esGuarn(orden)) orden = comida === 'comida' ? (p?.tipo === 'primero' ? 'primero' : 'segundo') : 'primero';
-        if (nuevas.some(x => x.orden === orden)) orden = HUECOS_GUARN.find(o => !nuevas.some(x => x.orden === o));
-        if (!orden) continue;
-        nuevas.push({ semana, dia, comida, orden, plato_id: m.plato_id, racion: racionDe(m), sobras: true });
-      }
-      await store.reemplazar('menu', filtro, nuevas);
-    } else {
-      await store.reemplazar('menu', filtro, filas.map(m => ({ ...m, sobras: activar })));
-    }
-    render();
-  }));
+    if (bloque.classList.contains('sobras')) return guardando(async () => {
+      await store.reemplazar('menu', filtro, filas.map(m => ({ ...m, sobras: false })));
+      render();
+    });
+    if (!filas.length) return toast(t('sobrasVacia'));
+    elegirDestinoSobras(semana, dia, comida, filas);
+  });
   $('#vaciar', el).onclick = () => guardando(async () => {
     if (!menu.length || !confirm(t('confirmVaciar'))) return;
     await store.remove('menu', { semana });
     render();
   });
   enlazarSemana(el);
+}
+
+// Elegir a qué comida (hasta 7 días después) pasan las sobras de una comida
+function elegirDestinoSobras(sem, dia, comida, filas) {
+  const origen = addDias(sem, dia - 1);
+  const huecos = [];
+  for (let k = 0; k <= 7; k++) {
+    const f = addDias(origen, k);
+    for (const c of COMIDAS) {
+      if (k === 0 && (c === comida || comida === 'cena')) continue; // solo comidas posteriores
+      if (k === 7 && comida === 'comida' && c === 'cena') continue; // como mucho una semana
+      const d = (fecha(f).getDay() + 6) % 7 + 1;
+      huecos.push({ semana: addDias(f, -(d - 1)), dia: d, comida: c, f });
+    }
+  }
+  const nombresDe = h => D().menu.filter(m => m.semana === h.semana && m.dia === h.dia && m.comida === h.comida)
+    .map(m => D().platos.find(p => p.id === m.plato_id)?.nombre).filter(Boolean);
+  const platos = [...new Set(filas.map(m => D().platos.find(p => p.id === m.plato_id)?.nombre).filter(Boolean))];
+  const { capa, cerrar } = abrirHoja(`
+    <h2>♻️ ${t('sobrasTitulo')}</h2>
+    <p class="ayuda">${esc(platos.join(', '))}</p>
+    <ul class="lista-semanas">${huecos.map((h, i) => {
+      const ya = nombresDe(h);
+      return `<li><button data-destino="${i}"><strong>${t('dias')[h.dia - 1]} ${fecha(h.f).getDate()} ${mes(fecha(h.f))} · ${t(h.comida)}</strong>
+        <small>${ya.length ? esc(ya.join(', ')) : t('libre')}</small></button></li>`;
+    }).join('')}</ul>`, t('sobrasTitulo'));
+  $$('[data-destino]', capa).forEach(btn => btn.onclick = () => guardando(async () => {
+    const h = huecos[Number(btn.dataset.destino)];
+    const destino = { semana: h.semana, dia: h.dia, comida: h.comida };
+    if (nombresDe(h).length && !confirm(t('sobrasSustituir'))) return;
+    const nuevas = [];
+    for (const m of filas) {
+      const p = D().platos.find(x => x.id === m.plato_id);
+      let orden = m.orden;
+      if (!esGuarn(orden)) orden = h.comida === 'comida' ? (p?.tipo === 'primero' ? 'primero' : 'segundo') : 'primero';
+      if (nuevas.some(x => x.orden === orden)) orden = HUECOS_GUARN.find(o => !nuevas.some(x => x.orden === o));
+      if (!orden) continue;
+      nuevas.push({ ...destino, orden, plato_id: m.plato_id, racion: racionDe(m), sobras: true });
+    }
+    await store.reemplazar('menu', destino, nuevas);
+    cerrar();
+    toast(t('sobrasPasadas', { d: `${t('dias')[h.dia - 1]} · ${t(h.comida)}` }));
+    render();
+  }));
 }
 
 // Copiar a esta semana el menú de otra semana que ya esté hecha
