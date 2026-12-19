@@ -1087,12 +1087,13 @@ function vistaPlatos(el) {
     const html = lista => lista.map(p => `<li><a href="#plato/${p.id}">
         <strong>${estrella(p)}${esc(p.nombre)}${marcaHC(p)}</strong>
         <small>${esc(ingDe(p).map(nomIng).join(', ') || t('sinIngredientes'))}</small>
-      </a></li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
+      </a><button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button></li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
     for (const tp of TIPOS) {
       const l = items.filter(p => p.tipo === tp);
       $(`#l-${tp}`, el).innerHTML = html(l);
       $(`#n-${tp}`, el).textContent = nq || soloFav ? ` ${l.length}` : '';
     }
+    $$('.panel [data-ver]', el).forEach(b => b.onclick = () => verPlato(b.dataset.ver));
   };
   // Pestañas: primeros, segundos, guarniciones y postres
   const pestana = tp => {

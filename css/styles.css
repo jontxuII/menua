@@ -338,3 +338,6 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
 .pestanas button { font-size: 13px; padding: 7px 2px; white-space: nowrap; }
 .pestanas .n { color: var(--suave); font-weight: 400; }
 .comida-l li.postre .pre { color: var(--suave); font-size: 13px; }
+.lista-platos li > .ver { flex: none; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; margin-right: 4px; }
+.lista-platos li:has(> .ver) > a { padding-right: 26px; }
+.lista-platos li:has(> .ver) > a::after { right: 6px; }
