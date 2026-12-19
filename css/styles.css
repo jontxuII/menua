@@ -329,3 +329,5 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
 .ing-desp { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .ing-desp input[type=checkbox], input.interruptor { -webkit-appearance: checkbox; appearance: auto; width: 22px; height: 22px; min-height: 0; padding: 0; flex: none; accent-color: var(--verde); }
 .ing-desp { white-space: nowrap; }
+.botones-cab { display: flex; gap: 8px; }
+.boton-cab.gris { background: var(--linea); color: var(--suave); }

@@ -43,7 +43,7 @@ const TABLA = [
   [['chicharro', 'verdel', 'txitxarro'], rango(3, 9)],
 ];
 // Productos en conserva o congelados: se ignoran
-const IGNORAR = ['frito', 'triturado', 'concentrado', 'congelad', 'bote', 'lata', 'conserva', 'pimienta', 'pimenton'];
+const IGNORAR = ['frito', 'triturado', 'concentrado', 'congelad', 'bote', 'lata', 'conserva', 'pimienta', 'pimenton', 'choricero', 'piquillo'];
 
 const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const tiene = (n, claves) => claves.some(c => new RegExp(`(^|[^a-z])${c}`).test(n));

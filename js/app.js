@@ -93,7 +93,8 @@ const comensales = () => cfg.adultos + cfg.ninos * cfg.factorNino;
 
 let store;
 let semana = semanaInicial();
-let editandoMenu = false; // Menú: vista simple (false) o editable (true)
+let editandoMenu = false;
+let copiaMenu = null; // menú tal como estaba al pulsar Aldatu (para Ezeztatu) // Menú: vista simple (false) o editable (true)
 const D = () => store.data;
 
 async function iniciarStore() {
@@ -392,7 +393,7 @@ function vistaMenuLectura(el) {
         ${menu.length < 21 ? `<button class="boton" id="auto">✨ ${t('menuAuto')}</button>` : ''}
       </div>
     </main>`;
-  $('#editar', el).onclick = () => { editandoMenu = true; render(); };
+  $('#editar', el).onclick = () => { editandoMenu = true; copiaMenu = D().menu.map(m => ({ ...m })); render(); };
   const auto = $('#auto', el);
   if (auto) auto.onclick = () => proponerMenu();
   $$('[data-ver]', el).forEach(b => b.onclick = e => { e.stopPropagation(); verPlato(b.dataset.ver); });
@@ -508,7 +509,7 @@ function vistaMenu(el) {
     </div>`;
 
   el.innerHTML = `
-    ${cabeceraSemana(t('tab.menu'), `<button class="boton-cab primario" id="listo">${t('listo')}</button>`)}
+    ${cabeceraSemana(t('tab.menu'), `<span class="botones-cab"><button class="boton-cab gris" id="cancelar">${t('cancelar')}</button><button class="boton-cab primario" id="listo">${t('listo')}</button></span>`)}
     <main>
       ${t('dias').map((dia, i) => {
         const f = addDias(semana, i);
@@ -612,7 +613,20 @@ function vistaMenu(el) {
     actualizarMas(bloque);
     $('select', fila).focus();
   });
-  $('#listo', el).onclick = () => { editandoMenu = false; render(); };
+  $('#listo', el).onclick = () => { editandoMenu = false; copiaMenu = null; render(); };
+  // Ezeztatu: deja el menú (de todas las semanas tocadas) como estaba al pulsar Aldatu
+  $('#cancelar', el).onclick = () => guardando(async () => {
+    if (copiaMenu) {
+      const clave = rows => JSON.stringify(rows.map(({ hogar_id, ...r }) => JSON.stringify(Object.entries({ racion: 1, sobras: false, ...r }).map(([k, v]) => [k, k === 'racion' ? Number(v) : v]).sort())).sort());
+      const semanas = new Set([...copiaMenu, ...D().menu].map(m => m.semana));
+      for (const sem of semanas) {
+        const antes = copiaMenu.filter(m => m.semana === sem), ahora = D().menu.filter(m => m.semana === sem);
+        if (clave(antes) !== clave(ahora)) await store.reemplazar('menu', { semana: sem }, antes.map(({ hogar_id, ...r }) => r));
+      }
+    }
+    editandoMenu = false; copiaMenu = null;
+    render();
+  });
   // Ojo para ver la ficha del primer o segundo plato elegido
   $$('[data-ver-sel]', el).forEach(b => {
     const s = $('select', b.closest('.fila'));
