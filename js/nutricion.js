@@ -74,7 +74,7 @@ export function nutrientesPorPersona(plato, data) {
   for (const pi of data.plato_ingredientes) {
     if (pi.plato_id !== plato.id) continue;
     const ing = data.ingredientes.find(i => i.id === pi.ingrediente_id);
-    if (!ing) continue;
+    if (!ing || ing.unidad === 'gusto') continue;
     let info = infoIngrediente(ing);
     if (plato.categoria && !info.hc && !info.prot && !info.verdura) info = { ...info, verdura: false, ...RESPALDO[plato.categoria] };
     const gramos = ing.unidad === 'ud' ? pi.cantidad * info.pesoUd : pi.cantidad;

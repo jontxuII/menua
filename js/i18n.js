@@ -68,7 +68,7 @@ const TXT = {
     'tipo1.primero': 'Lehen platera', 'tipo1.segundo': 'Bigarren platera', 'tipo1.guarnicion': 'Osagarria',
     'nuevo.primero': '＋ Lehen plater berria', 'nuevo.segundo': '＋ Bigarren plater berria', 'nuevo.guarnicion': '＋ Osagarri berria',
     actualizando: 'Eguneratzen…', soltarActualizar: 'Askatu eguneratzeko',
-    'unidad.ud': 'ale',
+    'unidad.ud': 'ale', alGusto: 'gustora',
     secciones: {
       'Fruta y verdura': 'Fruta eta barazkiak', 'Panadería': 'Okindegia',
       'Charcutería y quesos': 'Hestebeteak eta gaztak', 'Carne': 'Haragia',
@@ -242,7 +242,7 @@ const TXT = {
     'tipo1.primero': 'Primer plato', 'tipo1.segundo': 'Segundo plato', 'tipo1.guarnicion': 'Guarnición',
     'nuevo.primero': '＋ Nuevo primer plato', 'nuevo.segundo': '＋ Nuevo segundo plato', 'nuevo.guarnicion': '＋ Nueva guarnición',
     actualizando: 'Actualizando…', soltarActualizar: 'Suelta para actualizar',
-    'unidad.ud': 'ud',
+    'unidad.ud': 'ud', alGusto: 'al gusto',
     secciones: {},
 
     semAnterior: 'Semana anterior', semSiguiente: 'Semana siguiente',
@@ -368,4 +368,4 @@ export function t(clave, vars = {}) {
 // Las secciones y la unidad "ud" se guardan en castellano en la base de datos;
 // solo se traducen al mostrarlas.
 export const tSeccion = s => TXT[idioma].secciones[s] || s;
-export const tUnidad = u => (u === 'ud' ? t('unidad.ud') : u);
+export const tUnidad = u => (u === 'ud' ? t('unidad.ud') : u === 'gusto' ? t('alGusto') : u);

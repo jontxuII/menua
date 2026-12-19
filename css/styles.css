@@ -331,3 +331,4 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
 .ing-desp { white-space: nowrap; }
 .botones-cab { display: flex; gap: 8px; }
 .boton-cab.gris { background: var(--linea); color: var(--suave); }
+.fila-ing.gusto .i-unidad { width: 42%; flex: none; }

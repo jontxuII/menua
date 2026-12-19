@@ -12,7 +12,8 @@ export const SECCIONES = [
   'Refrigerados', 'Lácteos y huevos', 'Despensa', 'Congelados', 'Bebidas',
   'Droguería y limpieza', 'Otros',
 ];
-const UNIDADES = ['g', 'ml', 'ud'];
+// 'gusto' = sin cantidad (especias, sal…): no cuenta en la lista y va a la despensa
+const UNIDADES = ['g', 'ml', 'ud', 'gusto'];
 const COMIDAS = ['comida', 'cena'];
 const TIPOS = ['primero', 'segundo', 'guarnicion'];
 
@@ -63,6 +64,7 @@ function fmtSemana(s) {
 }
 
 function fmtCantidad(q, u) {
+  if (u === 'gusto') return t('alGusto');
   if (u === 'ud') return `${Math.ceil(q - 1e-9)} ${tUnidad('ud')}`;
   const v = Math.ceil(q / 10 - 1e-9) * 10; // redondeo hacia arriba a 10 g/ml
   if (v >= 1000) return `${num(v / 1000)} ${u === 'g' ? 'kg' : 'l'}`;
@@ -828,7 +830,7 @@ function vistaSimple(el) {
           <select id="s-cat">${CATEGORIAS.map(c => `<option value="${c}">${t('cat.' + c)}</option>`).join('')}</select></label>
         <label class="fila"><span class="etq">${t('racionPersona')}</span>
           <span class="con-sufijo"><input id="s-cant" type="number" min="0" step="any" inputmode="decimal" value="150">
-          <select id="s-unidad" style="width:auto">${UNIDADES.map(u => `<option value="${u}">${tUnidad(u)}</option>`).join('')}</select></span></label>
+          <select id="s-unidad" style="width:auto">${UNIDADES.filter(u => u !== 'gusto').map(u => `<option value="${u}">${tUnidad(u)}</option>`).join('')}</select></span></label>
         <label class="fila"><span class="etq">${t('seccion')}</span>
           <select id="s-seccion">${SECCIONES.map(s => `<option value="${s}">${tSeccion(s)}</option>`).join('')}</select></label>
       </section>
@@ -1226,12 +1228,16 @@ function vistaPlato(el, id) {
         <select class="i-unidad"><option value="" ${f.unidad ? '' : 'selected'}>${t('unidad')}</option>${UNIDADES.map(u => `<option value="${u}" ${u === f.unidad ? 'selected' : ''}>${tUnidad(u)}</option>`).join('')}</select>
         <select class="i-seccion"><option value="" ${f.seccion ? '' : 'selected'}>${t('seccion')}</option>${SECCIONES.map(s => `<option value="${s}" ${s === f.seccion ? 'selected' : ''}>${tSeccion(s)}</option>`).join('')}</select>
       </div>`;
+    // "Al gusto": sin cantidad
+    const verCant = () => { const g = $('.i-unidad', div).value === 'gusto'; $('.i-cant', div).hidden = g; div.classList.toggle('gusto', g); if (g) $('.i-cant', div).value = ''; };
+    $('.i-unidad', div).addEventListener('change', verCant);
     // Si el ingrediente ya existe, rellenar unidad y sección
     $('.i-nombre', div).addEventListener('change', e => {
       const ex = buscarIngrediente(catalogoIngredientes(), e.target.value);
-      if (ex) { $('.i-unidad', div).value = ex.unidad; $('.i-seccion', div).value = ex.seccion; }
+      if (ex) { $('.i-unidad', div).value = ex.unidad; $('.i-seccion', div).value = ex.seccion; verCant(); }
     });
     $('.quitar', div).onclick = () => div.remove();
+    verCant();
     cont.append(div);
     return div;
   };
@@ -1251,15 +1257,15 @@ function vistaPlato(el, id) {
     const leidas = new Map();
     for (const div of $$('.fila-ing', cont)) {
       const n = $('.i-nombre', div).value.trim();
-      const c = Number(String($('.i-cant', div).value).replace(',', '.'));
+      const unidad = $('.i-unidad', div).value;
+      const c = unidad === 'gusto' ? 1 : Number(String($('.i-cant', div).value).replace(',', '.'));
       if (!n) continue;
       if (!(c > 0)) return toast(t('faltaCantidad', { n }));
-      const unidad = $('.i-unidad', div).value;
       if (!unidad) return toast(t('faltaUnidad', { n }));
       const ex = buscarIngrediente(D().ingredientes, n);
       const k = ex ? ex.id : norm(n);
       const prev = leidas.get(k);
-      leidas.set(k, { nombre: n, cantidad: (prev?.cantidad || 0) + c, unidad, seccion: $('.i-seccion', div).value || 'Otros' });
+      leidas.set(k, { nombre: n, cantidad: unidad === 'gusto' ? 1 : (prev?.cantidad || 0) + c, unidad, seccion: $('.i-seccion', div).value || 'Otros' });
     }
 
     // Crear o actualizar ingredientes del catálogo
@@ -1270,9 +1276,10 @@ function vistaPlato(el, id) {
       let ing = buscarIngrediente(D().ingredientes, f.nombre) || buscarIngrediente(nuevos, f.nombre);
       if (!ing) {
         ing = ingredienteNuevo(f.nombre, buscarIngrediente(catalogo, f.nombre), f.unidad, f.seccion);
+        if (f.unidad === 'gusto') ing.despensa = true;
         nuevos.push(ing);
       } else if (ing.unidad !== f.unidad || ing.seccion !== f.seccion) {
-        await store.update('ingredientes', ing.id, { unidad: f.unidad, seccion: f.seccion });
+        await store.update('ingredientes', ing.id, { unidad: f.unidad, seccion: f.seccion, ...(f.unidad === 'gusto' ? { despensa: true } : {}) });
       }
       relaciones.push({ plato_id: plato.id, ingrediente_id: ing.id, cantidad: f.cantidad });
     }
@@ -1317,12 +1324,13 @@ function calcularLista() {
     }
   }
   // Lo de la despensa va aparte. El resto, por sección del súper o por tienda.
-  const despensa = [...tot.values()].filter(e => e.ing.despensa);
+  const enCasa = i => i.despensa || i.unidad === 'gusto';
+  const despensa = [...tot.values()].filter(e => enCasa(e.ing));
   const porTienda = localStorage.getItem('ms.agrupar') === 'tienda';
   const secc = e => SECCIONES.includes(e.ing.seccion) ? e.ing.seccion : 'Otros';
   const grupos = new Map();
   for (const e of tot.values()) {
-    if (e.ing.despensa) continue;
+    if (enCasa(e.ing)) continue;
     const g = porTienda ? tiendaDe(e.ing) : secc(e);
     if (!grupos.has(g)) grupos.set(g, []);
     grupos.get(g).push(e);

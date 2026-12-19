@@ -56,6 +56,9 @@ alter table ingredientes add column if not exists nombre_eu text;  -- nombre en 
 -- Despensa (lo que siempre hay en casa no sale en la lista) y tienda donde se compra
 alter table ingredientes add column if not exists despensa boolean not null default false;
 alter table ingredientes add column if not exists tienda text;
+-- Unidad 'gusto' (al gusto): especias y similares, sin cantidad
+alter table ingredientes drop constraint if exists ingredientes_unidad_check;
+alter table ingredientes add constraint ingredientes_unidad_check check (unidad in ('g', 'ml', 'ud', 'gusto'));
 -- Platos favoritos
 alter table platos add column if not exists favorito boolean not null default false;
 -- Sobras: la comida se hace con lo que sobró y no cuenta en la lista de la compra

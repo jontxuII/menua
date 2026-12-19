@@ -48,7 +48,14 @@ export const INGREDIENTES_BASE = [
   ['Leche de coco', 'ml', D], ['Azúcar', 'g', D], ['Azúcar moreno', 'g', D], ['Miel', 'g', D], ['Aceitunas', 'g', D],
   ['Guindillas en vinagre', 'ud', D], ['Pimientos del piquillo', 'g', D], ['Maíz dulce', 'g', D], ['Champiñones laminados (bote)', 'g', D],
   ['Tortillas de trigo', 'ud', D], ['Frutos secos', 'g', D], ['Pasas', 'g', D], ['Levadura', 'g', D],
-  ['Mayonesa', 'g', D], ['Ketchup', 'g', D], ['Mostaza', 'g', D], ['Curry', 'g', D], ['Pimentón', 'g', D],
+  ['Mayonesa', 'g', D], ['Ketchup', 'g', D], ['Mostaza', 'g', D], ['Curry', 'gusto', D], ['Pimentón', 'gusto', D],
+  // Especias y condimentos (al gusto: no salen en la lista de la compra)
+  ['Sal', 'gusto', D], ['Pimienta negra', 'gusto', D], ['Pimienta blanca', 'gusto', D], ['Tomillo', 'gusto', D], ['Orégano', 'gusto', D],
+  ['Cúrcuma', 'gusto', D], ['Comino', 'gusto', D], ['Canela', 'gusto', D], ['Laurel', 'gusto', D], ['Romero', 'gusto', D],
+  ['Nuez moscada', 'gusto', D], ['Pimentón picante', 'gusto', D], ['Pimentón de la Vera', 'gusto', D], ['Perejil seco', 'gusto', D],
+  ['Ajo en polvo', 'gusto', D], ['Cebolla en polvo', 'gusto', D], ['Jengibre en polvo', 'gusto', D], ['Guindilla', 'gusto', D],
+  ['Cayena', 'gusto', D], ['Hierbas provenzales', 'gusto', D], ['Eneldo', 'gusto', D], ['Clavo', 'gusto', D], ['Azafrán', 'gusto', D],
+  ['Aceite de oliva', 'gusto', D], ['Aceite de girasol', 'gusto', D],
   // Congelados
   ['Guisantes congelados', 'g', Z], ['Menestra congelada', 'g', Z], ['Espinacas congeladas', 'g', Z],
   ['Gambas congeladas', 'g', Z], ['Calamares congelados', 'g', Z], ['Patatas fritas congeladas', 'g', Z],
@@ -116,7 +123,7 @@ export const NOMBRES_EU = {
   'Champiñones laminados (bote)': 'Txanpinoi xerratuak (potoa)', 'Tortillas de trigo': 'Gari-tortillak', 'Frutos secos': 'Fruitu lehorrak',
   'Pasas': 'Mahaspasak', 'Levadura': 'Legamia', 'Mayonesa': 'Maionesa', 'Ketchup': 'Ketchupa', 'Mostaza': 'Ziapea',
   'Curry': 'Curry-a', 'Pimentón': 'Piperrautsa', 'Semillas de sésamo': 'Sesamo-haziak', 'Sésamo': 'Sesamoa',
-  'Aceite de oliva': 'Oliba-olioa', 'Aceite': 'Olioa', 'Sal': 'Gatza', 'Pimienta': 'Piperbeltza', 'Pimienta negra': 'Piperbeltza',
+  'Aceite de oliva': 'Oliba-olioa', 'Aceite': 'Olioa', 'Sal': 'Gatza', 'Pimienta': 'Piperbeltza', 'Pimienta negra': 'Piperbeltza', 'Pimienta blanca': 'Piper zuria', 'Cúrcuma': 'Kurkuma', 'Nuez moscada': 'Muskatu-intxaurra', 'Pimentón picante': 'Piperrauts mina', 'Pimentón de la Vera': 'La Verako piperrautsa', 'Perejil seco': 'Perrexil lehorra', 'Ajo en polvo': 'Baratxuri-hautsa', 'Cebolla en polvo': 'Tipula-hautsa', 'Jengibre en polvo': 'Jengibre-hautsa', 'Guindilla': 'Piperbizia', 'Cayena': 'Kaiena', 'Hierbas provenzales': 'Proventzako belarrak', 'Eneldo': 'Aneta', 'Clavo': 'Iltzea', 'Azafrán': 'Azafraia', 'Aceite de girasol': 'Ekilore-olioa',
   'Agua': 'Ura', 'Comino': 'Kumino', 'Canela': 'Kanela',
   // Congelados
   'Guisantes congelados': 'Ilar izoztuak', 'Menestra congelada': 'Barazki-nahaste izoztua', 'Espinacas congeladas': 'Espinaka izoztuak',
