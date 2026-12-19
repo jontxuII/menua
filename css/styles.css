@@ -332,3 +332,9 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
 .botones-cab { display: flex; gap: 8px; }
 .boton-cab.gris { background: var(--linea); color: var(--suave); }
 .fila-ing.gusto .i-unidad { width: 42%; flex: none; }
+
+/* ---------- Platerak: pestañas */
+.pestanas { margin-top: 4px; }
+.pestanas button { font-size: 13px; padding: 7px 2px; white-space: nowrap; }
+.pestanas .n { color: var(--suave); font-weight: 400; }
+.comida-l li.postre .pre { color: var(--suave); font-size: 13px; }

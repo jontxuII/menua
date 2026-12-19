@@ -15,7 +15,7 @@ export const SECCIONES = [
 // 'gusto' = sin cantidad (especias, sal…): no cuenta en la lista y va a la despensa
 const UNIDADES = ['g', 'ml', 'ud', 'gusto'];
 const COMIDAS = ['comida', 'cena'];
-const TIPOS = ['primero', 'segundo', 'guarnicion'];
+const TIPOS = ['primero', 'segundo', 'guarnicion', 'postre'];
 
 // ------------------------------------------------------------ Utilidades
 const $ = (s, r = document) => r.querySelector(s);
@@ -318,6 +318,8 @@ const TIPOS_HUECO = {
   'comida.segundo': ['segundo'],
   'cena.primero': ['segundo', 'primero'],
   guarnicion: ['guarnicion', 'primero', 'segundo'],
+  'comida.postre': ['postre'],
+  'cena.postre': ['postre'],
 };
 function opcionesPlatos(tipos) {
   const todos = platosOrdenados();
@@ -340,7 +342,7 @@ function vistaMenuLectura(el) {
   let hayHC = false;
   const lineas = (dia, c) => {
     const filas = menu.filter(x => x.dia === dia && x.comida === c);
-    const orden = [...FIJOS_DE[c], ...HUECOS_GUARN];
+    const orden = [...FIJOS_DE[c], ...HUECOS_GUARN, 'postre'];
     filas.sort((a, b) => orden.indexOf(a.orden || 'primero') - orden.indexOf(b.orden || 'primero'));
     return filas.map(m => {
       const p = platoDe(m.plato_id);
@@ -349,7 +351,8 @@ function vistaMenuLectura(el) {
       const g = esGuarn(m.orden);
       const r = racionDe(m) !== 1 ? ` <small class="racion">(${txtRacion(racionDe(m))})</small>` : '';
       const ver = g ? '' : ` <button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`;
-      return `<li class="${g ? 'guarnicion' : ''}">${g ? '<span class="pre">+ </span>' : ''}${esc(p.nombre)}${r}${marcaHC(p)}${ver}</li>`;
+      const pos = m.orden === 'postre';
+      return `<li class="${g ? 'guarnicion' : pos ? 'postre' : ''}">${g ? '<span class="pre">+ </span>' : pos ? `<span class="pre">${t('orden.postre')}: </span>` : ''}${esc(p.nombre)}${r}${marcaHC(p)}${ver}</li>`;
     }).join('');
   };
   // Comprobación del día: mínimos de hidratos, verdura y proteína (comida + cena)
@@ -528,6 +531,7 @@ function vistaMenu(el) {
                   <button class="mas sobras-btn ${menu.some(m => m.dia === i + 1 && m.comida === c && m.sobras) ? 'activo' : ''}" data-sobras aria-pressed="${menu.some(m => m.dia === i + 1 && m.comida === c && m.sobras)}">♻️ ${t('sobras')}</button>
                   ${c === 'comida' ? `<button class="mas" data-mas="segundo">＋ ${t('mas.segundo')}</button>` : ''}
                   <button class="mas" data-mas-guarn ${guarns.length >= MAX_GUARN ? 'hidden' : ''}>＋ ${t('mas.guarnicion')}</button>
+                  <button class="mas" data-mas="postre">＋ ${t('mas.postre')}</button>
                 </span>
               </div>
               ${FIJOS_DE[c].map(o => `
@@ -540,6 +544,14 @@ function vistaMenu(el) {
                 ${o === 'primero' ? '' : `<button class="icono quitar" data-quitar-fila aria-label="${t('quitar')}">✕</button>`}
               </div>`).join('')}
               <div class="guarns">${guarns.map(m => filaGuarn(i + 1, c, m.orden, m.plato_id, racionDe(m))).join('')}</div>
+              <div class="fila extra" data-fila="postre">
+                <span class="etq">${t('orden.postre')}</span>
+                <select data-dia="${i + 1}" data-comida="${c}" data-orden="postre" aria-label="${t(c)} · ${t('orden.postre')}">
+                  <option value="">—</option>${ops[`${c}.postre`]}
+                </select>
+                <button class="ver" data-ver-sel aria-label="${t('verPlato')}" hidden>${ICONO_VER}</button>
+                <button class="icono quitar" data-quitar-fila aria-label="${t('quitar')}">✕</button>
+              </div>
             </div>`;
           }).join('')}
         </section>`;
@@ -563,10 +575,10 @@ function vistaMenu(el) {
     const s = $(`select[data-dia="${m.dia}"][data-comida="${m.comida}"][data-orden="${m.orden || 'primero'}"]`, el);
     if (!s) continue;
     ponerValor(s, m.plato_id);
-    if (m.orden === 'segundo') {
+    if (m.orden === 'segundo' || m.orden === 'postre') {
       const bloque = s.closest('.comida');
-      $('[data-fila="segundo"]', bloque).classList.add('visible');
-      $('[data-mas="segundo"]', bloque).hidden = true;
+      $(`[data-fila="${m.orden}"]`, bloque).classList.add('visible');
+      $(`[data-mas="${m.orden}"]`, bloque).hidden = true;
     }
   }
 
@@ -596,11 +608,12 @@ function vistaMenu(el) {
     };
   };
   $$('.fila', el).forEach(f => { if ($('[data-quitar-fila]', f)) enlazarFila(f); else { const s = $('select', f); s.onchange = () => guardar(s, s.value); } });
-  $$('[data-mas="segundo"]', el).forEach(b => b.onclick = () => {
+  $$('[data-mas="segundo"], [data-mas="postre"]', el).forEach(b => b.onclick = () => {
     const bloque = b.closest('.comida');
-    $('[data-fila="segundo"]', bloque).classList.add('visible');
+    const o = b.dataset.mas;
+    $(`[data-fila="${o}"]`, bloque).classList.add('visible');
     b.hidden = true;
-    $('[data-fila="segundo"] select', bloque).focus();
+    $(`[data-fila="${o}"] select`, bloque).focus();
   });
   $$('[data-mas-guarn]', el).forEach(b => b.onclick = () => {
     const bloque = b.closest('.comida');
@@ -693,7 +706,8 @@ function elegirDestinoSobras(sem, dia, comida, filas) {
     for (const m of filas) {
       const p = D().platos.find(x => x.id === m.plato_id);
       let orden = m.orden;
-      if (!esGuarn(orden)) orden = h.comida === 'comida' ? (p?.tipo === 'primero' ? 'primero' : 'segundo') : 'primero';
+      if (orden === 'postre' || p?.tipo === 'postre') orden = 'postre';
+      else if (!esGuarn(orden)) orden = h.comida === 'comida' ? (p?.tipo === 'primero' ? 'primero' : 'segundo') : 'primero';
       if (nuevas.some(x => x.orden === orden)) orden = HUECOS_GUARN.find(o => !nuevas.some(x => x.orden === o));
       if (!orden) continue;
       nuevas.push({ ...destino, orden, plato_id: m.plato_id, racion: racionDe(m), sobras: true });
@@ -800,7 +814,7 @@ function elegirPlatos(sem) {
   return nuevas;
 }
 async function proponerMenu() {
-  const fijos = D().platos.filter(p => p.tipo !== 'guarnicion');
+  const fijos = D().platos.filter(p => p.tipo === 'primero' || p.tipo === 'segundo');
   if (!fijos.length) return toast(t('autoSinPlatos'));
   const nuevas = elegirPlatos(semana);
   if (!nuevas.length) return toast(t('autoLleno'));
@@ -937,6 +951,7 @@ function limpiarPlato(p) {
   const tipoTxt = norm(p.tipo || '');
   const tipo = TIPOS.includes(p.tipo) ? p.tipo
     : /guarn|osagar/.test(tipoTxt) ? 'guarnicion'
+    : /postre|azkenburu|desert/.test(tipoTxt) ? 'postre'
     : /primer|lehen|1/.test(tipoTxt) ? 'primero' : 'segundo';
   return {
     nombre: String(p.nombre || '').trim(),
@@ -1042,11 +1057,14 @@ function vistaPlatos(el) {
       <input type="search" id="buscar" placeholder="${t('buscar')}" autocomplete="off">
       <div class="chips"><button class="chip" id="solo-fav" aria-pressed="false">⭐ ${t('soloFavoritos')}</button></div>
       <div id="hace-mucho"></div>
+      <div class="segmentado pestanas" role="tablist">${TIPOS.map(tp => `
+        <button role="tab" data-pestana="${tp}">${t('tab.' + tp)}<span class="n" id="n-${tp}"></span></button>`).join('')}</div>
       ${TIPOS.map(tp => `
-      <h3 class="sub">${t('tipos.' + tp)}</h3>
-      <ul class="lista-platos" id="l-${tp}"></ul>
-      ${tp === 'guarnicion' ? `<a class="boton primario" href="#simple/nuevo" style="margin-top:10px">${t('nuevoSimple')}</a>` : ''}
-      <a class="boton" href="#plato/nuevo-${tp}" style="margin-top:10px">${t('nuevo.' + tp)}</a>`).join('')}
+      <section class="panel" data-panel="${tp}" role="tabpanel">
+        <ul class="lista-platos" id="l-${tp}"></ul>
+        ${tp === 'guarnicion' ? `<a class="boton primario" href="#simple/nuevo" style="margin-top:10px">${t('nuevoSimple')}</a>` : ''}
+        <a class="boton" href="#plato/nuevo-${tp}" style="margin-top:10px">${t('nuevo.' + tp)}</a>
+      </section>`).join('')}
       <h3 class="sub">${t('recetario')}</h3>
       <a class="boton" href="#ingredientes">${t('ingTitulo')}</a>
       <a class="boton" href="#importar" style="margin-top:10px">${t('importarRecetario')}</a>
@@ -1070,8 +1088,20 @@ function vistaPlatos(el) {
         <strong>${estrella(p)}${esc(p.nombre)}${marcaHC(p)}</strong>
         <small>${esc(ingDe(p).map(nomIng).join(', ') || t('sinIngredientes'))}</small>
       </a></li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
-    for (const tp of TIPOS) $(`#l-${tp}`, el).innerHTML = html(items.filter(p => p.tipo === tp));
+    for (const tp of TIPOS) {
+      const l = items.filter(p => p.tipo === tp);
+      $(`#l-${tp}`, el).innerHTML = html(l);
+      $(`#n-${tp}`, el).textContent = nq || soloFav ? ` ${l.length}` : '';
+    }
   };
+  // Pestañas: primeros, segundos, guarniciones y postres
+  const pestana = tp => {
+    sessionStorage.setItem('ms.pestana', tp);
+    $$('[data-pestana]', el).forEach(b => { b.classList.toggle('activo', b.dataset.pestana === tp); b.setAttribute('aria-selected', b.dataset.pestana === tp); });
+    $$('[data-panel]', el).forEach(s => { s.hidden = s.dataset.panel !== tp; });
+  };
+  $$('[data-pestana]', el).forEach(b => b.onclick = () => pestana(b.dataset.pestana));
+  pestana(TIPOS.includes(sessionStorage.getItem('ms.pestana')) ? sessionStorage.getItem('ms.pestana') : 'primero');
   $('#buscar', el).oninput = e => pintar(e.target.value);
   const bFav = $('#solo-fav', el);
   const marcarFav = () => { bFav.classList.toggle('activo', soloFav); bFav.setAttribute('aria-pressed', soloFav); $('#hace-mucho', el).hidden = soloFav; };
@@ -1289,6 +1319,7 @@ function vistaPlato(el, id) {
     const categoria = tipo === 'guarnicion' ? ($('#categoria', el).value || null) : null;
     const temporada = $('#temporada', el).value || null;
     const favorito = $('#favorito', el).checked;
+    sessionStorage.setItem('ms.pestana', tipo);
     if (nuevo) await store.insert('platos', [{ id: plato.id, nombre, raciones, tipo, receta, categoria, temporada, favorito }]);
     else await store.update('platos', plato.id, { nombre, raciones, tipo, receta, categoria, temporada, favorito });
     if (fotoNueva !== undefined) await store.ponerFoto(plato.id, fotoNueva);
