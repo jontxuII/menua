@@ -331,6 +331,7 @@ function opcionesPlatos(tipos) {
   }).join('');
 }
 
+const marcaTemporada = p => deTemporada(p, D()) ? ` <span class="hc" title="${t('deTemporada')}">🌱</span>` : '';
 const marcaHC = p => (deTemporada(p, D()) ? ` <span class="hc" title="${t('deTemporada')}">🌱</span>` : '')
   + (altoEnHidratos(p, D()) ? ` <span class="hc" title="${t('altoHidratos')}">🍞</span>` : '');
 const racionDe = m => Number(m.racion) || 1;
@@ -339,7 +340,6 @@ function vistaMenuLectura(el) {
   const menu = D().menu.filter(m => m.semana === semana);
   const hoy = iso(new Date());
   const platoDe = id => D().platos.find(p => p.id === id);
-  let hayHC = false;
   const lineas = (dia, c) => {
     const filas = menu.filter(x => x.dia === dia && x.comida === c);
     const orden = [...FIJOS_DE[c], ...HUECOS_GUARN, 'postre'];
@@ -347,12 +347,11 @@ function vistaMenuLectura(el) {
     return filas.map(m => {
       const p = platoDe(m.plato_id);
       if (!p) return '';
-      if (altoEnHidratos(p, D())) hayHC = true;
       const g = esGuarn(m.orden);
       const r = racionDe(m) !== 1 ? ` <small class="racion">(${txtRacion(racionDe(m))})</small>` : '';
       const ver = g ? '' : ` <button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`;
       const pos = m.orden === 'postre';
-      return `<li class="${g ? 'guarnicion' : pos ? 'postre' : ''}">${g ? '<span class="pre">+ </span>' : pos ? `<span class="pre">${t('orden.postre')}: </span>` : ''}${esc(p.nombre)}${r}${marcaHC(p)}${ver}</li>`;
+      return `<li class="${g ? 'guarnicion' : pos ? 'postre' : ''}">${g ? '<span class="pre">+ </span>' : pos ? `<span class="pre">${t('orden.postre')}: </span>` : ''}${esc(p.nombre)}${r}${marcaTemporada(p)}${ver}</li>`;
     }).join('');
   };
   // Comprobación del día: mínimos de hidratos, verdura y proteína (comida + cena)
@@ -389,7 +388,6 @@ function vistaMenuLectura(el) {
     <main>
       ${dias}
       ${menu.length ? `<p class="ayuda">↕︎ ${t('arrastrarAyuda')}</p>` : ''}
-      ${hayHC ? `<p class="ayuda">🍞 = ${t('altoHidratosAyuda')}</p>` : ''}
       ${menu.some(m => { const p = platoDe(m.plato_id); return p && deTemporada(p, D()); }) ? `<p class="ayuda">🌱 = ${t('temporadaAyuda')}</p>` : ''}
       ${hayChecks ? `<p class="ayuda">${t('checksAyuda', cfg.minimos)}</p>` : ''}
       ${menu.some(m => m.sobras) ? `<p class="ayuda">♻️ = ${t('sobrasAyuda')}</p>` : ''}
@@ -1087,7 +1085,7 @@ function vistaPlatos(el) {
     const html = lista => lista.map(p => `<li><a href="#plato/${p.id}">
         <strong>${estrella(p)}${esc(p.nombre)}${marcaHC(p)}</strong>
         <small>${esc(ingDe(p).map(nomIng).join(', ') || t('sinIngredientes'))}</small>
-      </a><button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button></li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
+      </a>${p.tipo === 'guarnicion' ? '' : `<button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`}</li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
     for (const tp of TIPOS) {
       const l = items.filter(p => p.tipo === tp);
       $(`#l-${tp}`, el).innerHTML = html(l);
