@@ -145,13 +145,14 @@ function cabeceraSemana(titulo, boton = '') {
       <div class="tit-fila"><h1>${titulo}</h1>${boton}</div>
       <div class="semana">
         <button class="icono" data-sem="-1" aria-label="${t('semAnterior')}">‹</button>
-        <span>${fmtSemana(semana)}</span>
+        <span class="sem-centro"><span>${fmtSemana(semana)}</span>${semana === lunesHoy() ? '' : `<button class="sem-hoy" data-sem-hoy>${t('estaSemana')}</button>`}</span>
         <button class="icono" data-sem="1" aria-label="${t('semSiguiente')}">›</button>
       </div>
     </header>`;
 }
 function enlazarSemana(el) {
   $$('[data-sem]', el).forEach(b => b.onclick = () => { semana = addDias(semana, 7 * Number(b.dataset.sem)); render(); });
+  $$('[data-sem-hoy]', el).forEach(b => b.onclick = () => { semana = lunesHoy(); render(); });
 }
 
 const platosOrdenados = () => [...D().platos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));

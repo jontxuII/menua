@@ -344,3 +344,5 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
 .vaciar-comida { background: none; border: 0; padding: 4px 6px; margin-left: 4px; color: var(--suave); cursor: pointer; vertical-align: -3px; }
 .vaciar-comida svg { display: block; }
 .comida-tit > span:first-child { display: inline-flex; align-items: center; white-space: nowrap; flex: none; margin-right: 8px; }
+.sem-centro { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.sem-hoy { font: inherit; font-size: 13px; font-weight: 600; border: 0; border-radius: 999px; padding: 3px 10px; background: var(--verde-claro); color: var(--verde); cursor: pointer; }
