@@ -123,7 +123,7 @@ async function guardando(fn) {
 }
 
 // ------------------------------------------------------------ Router
-const vistas = { ingredientes: vistaIngredientes, importar: vistaImportar, simple: vistaSimple, menu: vistaMenu, platos: vistaPlatos, plato: vistaPlato, lista: vistaLista, ajustes: vistaAjustes, unirse: vistaUnirse };
+const vistas = { preparado: vistaPreparado, ingredientes: vistaIngredientes, importar: vistaImportar, simple: vistaSimple, menu: vistaMenu, platos: vistaPlatos, plato: vistaPlato, lista: vistaLista, ajustes: vistaAjustes, unirse: vistaUnirse };
 
 let sondeo = null; // lista de la compra compartida: se consulta cada pocos segundos
 function render() {
@@ -131,7 +131,7 @@ function render() {
   $$('.ficha-capa, .cocina').forEach(x => x.remove()); // hojas abiertas de la pantalla anterior
   const [ruta, arg] = (location.hash.slice(1) || 'menu').split('/');
   const v = vistas[ruta] || vistaMenu;
-  $$('nav.tabs a').forEach(a => a.classList.toggle('activo', a.dataset.tab === ({ plato: 'platos', simple: 'platos', importar: 'platos', ingredientes: 'platos', unirse: 'ajustes' }[ruta] || ruta)));
+  $$('nav.tabs a').forEach(a => a.classList.toggle('activo', a.dataset.tab === ({ plato: 'platos', preparado: 'platos', simple: 'platos', importar: 'platos', ingredientes: 'platos', unirse: 'ajustes' }[ruta] || ruta)));
   $$('nav.tabs a').forEach(a => { a.querySelector('b').textContent = t(`tab.${a.dataset.tab}`); });
   $('#modo').textContent = store.tipo === 'supabase' ? '☁︎' : '';
   v($('#vista'), arg);
@@ -326,7 +326,7 @@ function opcionesPlatos(tipos) {
   return tipos.map(tp => {
     const lista = todos.filter(p => p.tipo === tp);
     if (!lista.length) return '';
-    const ops = lista.map(p => `<option value="${p.id}">${estrella(p)}${deTemporada(p, D()) ? '🌱 ' : ''}${altoEnHidratos(p, D()) ? '🍞 ' : ''}${esc(p.nombre)}</option>`).join('');
+    const ops = lista.map(p => `<option value="${p.id}">${p.preparado ? '🛒 ' : ''}${estrella(p)}${deTemporada(p, D()) ? '🌱 ' : ''}${altoEnHidratos(p, D()) ? '🍞 ' : ''}${esc(p.nombre)}</option>`).join('');
     return tipos.length > 1 ? `<optgroup label="${t('tipos.' + tp)}">${ops}</optgroup>` : ops;
   }).join('');
 }
@@ -349,9 +349,9 @@ function vistaMenuLectura(el) {
       if (!p) return '';
       const g = esGuarn(m.orden);
       const r = racionDe(m) !== 1 ? ` <small class="racion">(${txtRacion(racionDe(m))})</small>` : '';
-      const ver = g ? '' : ` <button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`;
+      const ver = g || p.preparado ? '' : ` <button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`;
       const pos = m.orden === 'postre';
-      return `<li class="${g ? 'guarnicion' : pos ? 'postre' : ''}">${g ? '<span class="pre">+ </span>' : pos ? `<span class="pre">${t('orden.postre')}: </span>` : ''}${esc(p.nombre)}${r}${marcaTemporada(p)}${ver}</li>`;
+      return `<li class="${g ? 'guarnicion' : pos ? 'postre' : ''}">${g ? '<span class="pre">+ </span>' : pos ? `<span class="pre">${t('orden.postre')}: </span>` : ''}${esc(p.nombre)}${r}${ver}</li>`;
     }).join('');
   };
   // Comprobación del día: mínimos de hidratos, verdura y proteína (comida + cena)
@@ -388,7 +388,6 @@ function vistaMenuLectura(el) {
     <main>
       ${dias}
       ${menu.length ? `<p class="ayuda">↕︎ ${t('arrastrarAyuda')}</p>` : ''}
-      ${menu.some(m => { const p = platoDe(m.plato_id); return p && deTemporada(p, D()); }) ? `<p class="ayuda">🌱 = ${t('temporadaAyuda')}</p>` : ''}
       ${hayChecks ? `<p class="ayuda">${t('checksAyuda', cfg.minimos)}</p>` : ''}
       ${menu.some(m => m.sobras) ? `<p class="ayuda">♻️ = ${t('sobrasAyuda')}</p>` : ''}
       <div class="acciones">
@@ -538,6 +537,7 @@ function vistaMenu(el) {
                 <select data-dia="${i + 1}" data-comida="${c}" data-orden="${o}" aria-label="${t(c)} · ${etiqueta(c, o)}">
                   <option value="">—</option>${ops[`${c}.${o}`]}
                 </select>
+                <select class="racion" aria-label="${t('racion')}" hidden>${RACIONES.map(r => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${txtRacion(r)}</option>`).join('')}</select>
                 <button class="ver" data-ver-sel aria-label="${t('verPlato')}" hidden>${ICONO_VER}</button>
                 ${o === 'primero' ? '' : `<button class="icono quitar" data-quitar-fila aria-label="${t('quitar')}">✕</button>`}
               </div>`).join('')}
@@ -547,6 +547,7 @@ function vistaMenu(el) {
                 <select data-dia="${i + 1}" data-comida="${c}" data-orden="postre" aria-label="${t(c)} · ${t('orden.postre')}">
                   <option value="">—</option>${ops[`${c}.postre`]}
                 </select>
+                <select class="racion" aria-label="${t('racion')}" hidden>${RACIONES.map(r => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${txtRacion(r)}</option>`).join('')}</select>
                 <button class="ver" data-ver-sel aria-label="${t('verPlato')}" hidden>${ICONO_VER}</button>
                 <button class="icono quitar" data-quitar-fila aria-label="${t('quitar')}">✕</button>
               </div>
@@ -568,6 +569,14 @@ function vistaMenu(el) {
       if (p) s.add(new Option(p.nombre, p.id));
     }
     s.value = platoId;
+  };
+  // Ración (½, 1, 1½) en los huecos fijos: solo para platos preparados
+  const verRacion = s => {
+    const r = s.closest('.fila').querySelector('.racion');
+    if (!r || s.closest('.fila').classList.contains('guarn')) return;
+    const prep = !!D().platos.find(p => p.id === s.value)?.preparado;
+    r.hidden = !prep;
+    if (!prep) r.value = '1';
   };
   for (const m of menu) {
     const s = $(`select[data-dia="${m.dia}"][data-comida="${m.comida}"][data-orden="${m.orden || 'primero'}"]`, el);
@@ -605,7 +614,12 @@ function vistaMenu(el) {
       $(`[data-mas="${fila.dataset.fila}"]`, bloque).hidden = false;
     };
   };
-  $$('.fila', el).forEach(f => { if ($('[data-quitar-fila]', f)) enlazarFila(f); else { const s = $('select', f); s.onchange = () => guardar(s, s.value); } });
+  $$('.fila', el).forEach(f => { if ($('[data-quitar-fila]', f)) enlazarFila(f); else { const s = $('select', f); s.onchange = () => guardar(s, s.value); const r = $('.racion', f); if (r) r.onchange = () => { if (s.value) guardar(s, s.value); }; } });
+  $$('.fila:not(.guarn) select[data-orden]', el).forEach(s => { verRacion(s); s.addEventListener('change', () => verRacion(s)); });
+  for (const m of menu) {
+    const r = $(`.fila:not(.guarn) select[data-dia="${m.dia}"][data-comida="${m.comida}"][data-orden="${m.orden}"]`, el)?.closest('.fila').querySelector('.racion');
+    if (r && !r.hidden) r.value = String(racionDe(m));
+  }
   $$('[data-mas="segundo"], [data-mas="postre"]', el).forEach(b => b.onclick = () => {
     const bloque = b.closest('.comida');
     const o = b.dataset.mas;
@@ -643,7 +657,7 @@ function vistaMenu(el) {
   // Ojo para ver la ficha del primer o segundo plato elegido
   $$('[data-ver-sel]', el).forEach(b => {
     const s = $('select', b.closest('.fila'));
-    const act = () => { b.hidden = !s.value; };
+    const act = () => { b.hidden = !s.value || !!D().platos.find(p => p.id === s.value)?.preparado; };
     act();
     s.addEventListener('change', act);
     b.onclick = () => verPlato(s.value);
@@ -879,6 +893,80 @@ function vistaSimple(el) {
   });
 }
 
+// ------------------------------------------------------------ Vista: Plato preparado (comprado ya hecho)
+// No lleva ingredientes: el propio producto es su único ingrediente (1 envase para "raciones" personas)
+function vistaPreparado(el, arg = '') {
+  const tipoNuevo = TIPOS.find(tp => arg === `nuevo-${tp}`);
+  const plato = tipoNuevo ? null : D().platos.find(p => p.id === arg);
+  if (!tipoNuevo && !plato) { location.hash = '#platos'; return; }
+  const pi = plato && D().plato_ingredientes.find(x => x.plato_id === plato.id);
+  const ing = pi && D().ingredientes.find(i => i.id === pi.ingrediente_id);
+  const tipo = plato?.tipo || tipoNuevo;
+  el.innerHTML = `
+    <header class="top">
+      <a class="volver" href="#platos">‹ ${t('tab.platos')}</a>
+      <h1>🛒 ${t('preparadoTitulo')}</h1>
+    </header>
+    <main>
+      <p class="ayuda">${t('preparadoAyuda')}</p>
+      <section class="tarjeta">
+        <label class="campo"><span>${t('nombre')}</span>
+          <input id="pr-nombre" value="${esc(plato?.nombre || '')}" placeholder="${t('preparadoEj')}" autocomplete="off"></label>
+        <label class="fila"><span class="etq">${t('tipo')}</span>
+          <select id="pr-tipo">${TIPOS.map(tp => `<option value="${tp}" ${tp === tipo ? 'selected' : ''}>${t('tipo1.' + tp)}</option>`).join('')}</select></label>
+        <label class="fila"><span class="etq">${t('envasePara')}</span>
+          <input id="pr-raciones" type="number" min="0.5" step="0.5" inputmode="decimal" value="${plato?.raciones || 4}" style="width:80px"></label>
+        <label class="fila"><span class="etq">${t('seccion')}</span>
+          <select id="pr-seccion">${SECCIONES.map(s => `<option value="${s}" ${s === (ing?.seccion || 'Refrigerados') ? 'selected' : ''}>${tSeccion(s)}</option>`).join('')}</select></label>
+        <label class="fila"><span class="etq">${t('categoria')}</span>
+          <select id="pr-cat"><option value="">—</option>${CATEGORIAS.map(c => `<option value="${c}" ${plato?.categoria === c ? 'selected' : ''}>${t('cat.' + c)}</option>`).join('')}</select></label>
+      </section>
+      <p class="ayuda">${t('preparadoRacion')}</p>
+      <div class="acciones">
+        <button class="boton primario" id="pr-guardar">${t('guardar')}</button>
+        ${plato ? `<button class="boton peligro" id="pr-borrar">${t('borrarPlato')}</button>` : ''}
+      </div>
+    </main>`;
+  $('#pr-guardar', el).onclick = () => guardando(async () => {
+    const nombre = mayus($('#pr-nombre', el).value.trim());
+    const raciones = Number(String($('#pr-raciones', el).value).replace(',', '.'));
+    if (!nombre) return toast(t('faltaNombre'));
+    if (!(raciones > 0)) return toast(t('racionesMal'));
+    const datos = { nombre, raciones, tipo: $('#pr-tipo', el).value, categoria: $('#pr-cat', el).value || null, preparado: true };
+    const seccion = $('#pr-seccion', el).value;
+    sessionStorage.setItem('ms.pestana', datos.tipo);
+    if (plato) {
+      await store.update('platos', plato.id, datos);
+      if (ing) {
+        const patch = {};
+        if (ing.seccion !== seccion) patch.seccion = seccion;
+        // El ingrediente se llama como el plato (si nadie más lo usa)
+        if (ing.nombre !== nombre && !D().plato_ingredientes.some(x => x.ingrediente_id === ing.id && x.plato_id !== plato.id)
+          && !buscarIngrediente(D().ingredientes.filter(i => i.id !== ing.id), nombre)) { patch.nombre = nombre; patch.nombre_eu = null; }
+        if (Object.keys(patch).length) await store.update('ingredientes', ing.id, patch);
+      }
+    } else {
+      let ingr = buscarIngrediente(D().ingredientes, nombre);
+      if (!ingr) {
+        ingr = { ...ingredienteNuevo(nombre, null, 'ud', seccion), nombre_eu: nombre };
+        await store.insert('ingredientes', [ingr]);
+      }
+      const nuevo = { id: uuid(), ...datos };
+      await store.insert('platos', [nuevo]);
+      await store.insert('plato_ingredientes', [{ plato_id: nuevo.id, ingrediente_id: ingr.id, cantidad: 1 }]);
+    }
+    toast(t('platoGuardado'));
+    location.hash = '#platos';
+  });
+  const borrar = $('#pr-borrar', el);
+  if (borrar) borrar.onclick = () => guardando(async () => {
+    const usos = D().menu.filter(m => m.plato_id === plato.id).length;
+    if (!confirm(t('confirmBorrar', { n: plato.nombre }) + (usos ? t('avisoUsos', { n: usos }) : ''))) return;
+    await store.remove('platos', { id: plato.id });
+    location.hash = '#platos';
+  });
+}
+
 // ------------------------------------------------------------ Vista: Importar / exportar recetario
 // Formatos admitidos:
 //  · JSON del propio recetario: { "platos": [ { nombre, tipo, raciones, receta, categoria,
@@ -1062,6 +1150,7 @@ function vistaPlatos(el) {
         <ul class="lista-platos" id="l-${tp}"></ul>
         ${tp === 'guarnicion' ? `<a class="boton primario" href="#simple/nuevo" style="margin-top:10px">${t('nuevoSimple')}</a>` : ''}
         <a class="boton" href="#plato/nuevo-${tp}" style="margin-top:10px">${t('nuevo.' + tp)}</a>
+        <a class="boton" href="#preparado/nuevo-${tp}">🛒 ${t('nuevoPreparado')}</a>
       </section>`).join('')}
       <h3 class="sub">${t('recetario')}</h3>
       <a class="boton" href="#ingredientes">${t('ingTitulo')}</a>
@@ -1082,10 +1171,10 @@ function vistaPlatos(el) {
   const pintar = q => {
     const nq = norm(q);
     const items = platosOrdenados().filter(p => (!soloFav || p.favorito) && (!nq || norm(p.nombre).includes(nq) || ingDe(p).some(i => norm(i.nombre).includes(nq) || norm(nombreEu(i)).includes(nq))));
-    const html = lista => lista.map(p => `<li><a href="#plato/${p.id}">
-        <strong>${estrella(p)}${esc(p.nombre)}${marcaHC(p)}</strong>
+    const html = lista => lista.map(p => `<li><a href="#${p.preparado ? 'preparado' : 'plato'}/${p.id}">
+        <strong>${p.preparado ? '🛒 ' : ''}${estrella(p)}${esc(p.nombre)}${marcaHC(p)}</strong>
         <small>${esc(ingDe(p).map(nomIng).join(', ') || t('sinIngredientes'))}</small>
-      </a>${p.tipo === 'guarnicion' ? '' : `<button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`}</li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
+      </a>${p.tipo === 'guarnicion' || p.preparado ? '' : `<button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`}</li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
     for (const tp of TIPOS) {
       const l = items.filter(p => p.tipo === tp);
       $(`#l-${tp}`, el).innerHTML = html(l);

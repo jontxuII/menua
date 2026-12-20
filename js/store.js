@@ -6,7 +6,7 @@ import { t } from './i18n.js';
 export const TABLAS = ['ingredientes', 'platos', 'plato_ingredientes', 'menu', 'lista_extras', 'lista_marcas'];
 
 // Columnas añadidas después: la app sigue funcionando aunque aún no existan en la base de datos
-const OPCIONALES = ['nombre_eu', 'despensa', 'tienda', 'favorito', 'sobras'];
+const OPCIONALES = ['nombre_eu', 'despensa', 'tienda', 'favorito', 'sobras', 'preparado'];
 
 export function uuid() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();

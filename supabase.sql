@@ -61,6 +61,8 @@ alter table ingredientes drop constraint if exists ingredientes_unidad_check;
 alter table ingredientes add constraint ingredientes_unidad_check check (unidad in ('g', 'ml', 'ud', 'gusto'));
 -- Platos favoritos
 alter table platos add column if not exists favorito boolean not null default false;
+-- Platos preparados (comprados ya hechos): su único ingrediente es el propio producto
+alter table platos add column if not exists preparado boolean not null default false;
 -- Sobras: la comida se hace con lo que sobró y no cuenta en la lista de la compra
 alter table menu add column if not exists sobras boolean not null default false;
 alter table platos add column if not exists receta text;  -- pasos de la receta (opcional)
