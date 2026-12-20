@@ -206,6 +206,8 @@ function reducirFoto(file, max = 900) {
 const ICONO_VER = `<svg class="ico-ver" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
   stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></svg>`;
+const ICONO_PAPELERA = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"
+  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>`;
 function verPlato(id) {
   const p = D().platos.find(x => x.id === id);
   if (!p) return;
@@ -523,7 +525,7 @@ function vistaMenu(el) {
               .sort((a, b) => HUECOS_GUARN.indexOf(a.orden) - HUECOS_GUARN.indexOf(b.orden));
             return `
             <div class="comida ${menu.some(m => m.dia === i + 1 && m.comida === c && m.sobras) ? 'sobras' : ''}" data-dia="${i + 1}" data-comida="${c}">
-              <div class="comida-tit"><span>${t(c)}</span>
+              <div class="comida-tit"><span>${t(c)}<button class="vaciar-comida" data-vaciar-comida aria-label="${t('vaciarComida', { c: t(c) })}" title="${t('vaciarComida', { c: t(c) })}" ${menu.some(m => m.dia === i + 1 && m.comida === c) ? '' : 'hidden'}>${ICONO_PAPELERA}</button></span>
                 <span class="mases">
                   <button class="mas sobras-btn ${menu.some(m => m.dia === i + 1 && m.comida === c && m.sobras) ? 'activo' : ''}" data-sobras aria-pressed="${menu.some(m => m.dia === i + 1 && m.comida === c && m.sobras)}">♻️ ${t('sobras')}</button>
                   ${c === 'comida' ? `<button class="mas" data-mas="segundo">＋ ${t('mas.segundo')}</button>` : ''}
@@ -678,6 +680,15 @@ function vistaMenu(el) {
     if (!filas.length) return toast(t('sobrasVacia'));
     elegirDestinoSobras(semana, dia, comida, filas);
   });
+  // Vaciar una comida o cena entera
+  $$('[data-vaciar-comida]', el).forEach(b => b.onclick = () => guardando(async () => {
+    const bloque = b.closest('.comida');
+    const filtro = { semana, dia: Number(bloque.dataset.dia), comida: bloque.dataset.comida };
+    if (!D().menu.some(m => store._match(m, filtro))) return;
+    if (!confirm(t('confirmVaciarComida', { c: t(filtro.comida), d: t('dias')[filtro.dia - 1] }))) return;
+    await store.remove('menu', filtro);
+    const y = scrollY; render(); scrollTo(0, y);
+  }));
   $('#vaciar', el).onclick = () => guardando(async () => {
     if (!menu.length || !confirm(t('confirmVaciar'))) return;
     await store.remove('menu', { semana });

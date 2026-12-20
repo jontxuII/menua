@@ -341,3 +341,6 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
 .lista-platos li > .ver { flex: none; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; margin-right: 4px; }
 .lista-platos li:has(> .ver) > a { padding-right: 26px; }
 .lista-platos li:has(> .ver) > a::after { right: 6px; }
+.vaciar-comida { background: none; border: 0; padding: 4px 6px; margin-left: 4px; color: var(--suave); cursor: pointer; vertical-align: -3px; }
+.vaciar-comida svg { display: block; }
+.comida-tit > span:first-child { display: inline-flex; align-items: center; white-space: nowrap; flex: none; margin-right: 8px; }
