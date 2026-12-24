@@ -242,6 +242,7 @@ function verPlato(id, clave = null) {
       <p class="ayuda">${t('recetaOriginal', { n: num(p.raciones) })}</p>
       ${pasos.length ? `<h3>${t('pasoAPaso')}</h3><ol class="ficha-pasos">${pasos.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
       <button class="boton primario" id="ficha-cocina">👩‍🍳 ${t('modoCocina')}</button>
+      <button class="boton" id="ficha-compartir" style="margin-top:10px">📤 ${t('compartirReceta')}</button>
       <a class="boton" href="#plato/${p.id}" id="ficha-editar" style="margin-top:10px">${t('editarPlato')}</a>`, p.nombre,
     () => { if (cambiado && location.hash.split('/')[0] !== '#plato') { const y = scrollY; render(); scrollTo(0, y); } });
   // Guardar las personas en esa comida del menú (sin tocar la receta ni otros días)
@@ -272,6 +273,7 @@ function verPlato(id, clave = null) {
   });
   $('#ficha-cocina', capa).onclick = () => modoCocina(p, ingsPara(n), pasos);
   $('#ficha-editar', capa).onclick = () => cerrar();
+  $('#ficha-compartir', capa).onclick = () => guardando(() => compartirReceta(p, n));
   store.foto(p.id).then(f => {
     if (!f) return;
     const div = $('.ficha-foto', capa);
@@ -281,13 +283,16 @@ function verPlato(id, clave = null) {
 }
 
 // ---- Compartir una receta como imagen (siempre con el mismo diseño)
+// Cantidades escaladas: g/ml a 5, unidades a ½
+const redondeo = (q, u) => u === 'gusto' ? q : u === 'ud' ? Math.max(0.5, Math.round(q * 2) / 2) : Math.max(5, Math.round(q / 5) * 5);
 const fmtExacto = (q, u) => u === 'gusto' ? t('alGusto')
   : u === 'ud' ? `${num(q)} ${tUnidad('ud')}`
   : q >= 1000 ? `${num(q / 1000)} ${u === 'g' ? 'kg' : 'l'}` : `${num(q)} ${u}`;
-async function compartirReceta(p) {
+async function compartirReceta(p, n = p.raciones) {
+  const k = n / p.raciones;
   const ings = D().plato_ingredientes.filter(pi => pi.plato_id === p.id).map(pi => {
     const i = D().ingredientes.find(x => x.id === pi.ingrediente_id);
-    return i && { nombre: nomIng(i), cant: fmtExacto(pi.cantidad, i.unidad), gusto: i.unidad === 'gusto' };
+    return i && { nombre: nomIng(i), cant: fmtExacto(redondeo(pi.cantidad * k, i.unidad), i.unidad), gusto: i.unidad === 'gusto' };
   }).filter(Boolean).sort((a, b) => (a.gusto - b.gusto) || a.nombre.localeCompare(b.nombre, getIdioma()));
   const pasos = String(p.receta || '').split(/\n+/).map(l => l.replace(/^\s*(\d+[.)-]?|[-•*])\s*/, '').trim()).filter(Boolean);
   const foto = await store.foto(p.id).catch(() => null);
@@ -328,7 +333,7 @@ async function compartirReceta(p) {
     y += 24;
     for (const l of lineas(p.nombre, ANCHO, `800 76px ${F}`)) { y += 84; txt(l, M, y, `800 76px ${F}`, C.texto); }
     y += 56;
-    txt(`👥 ${t('recetaPara', { n: num(p.raciones) })}`, M, y, `500 34px ${F}`, C.suave);
+    txt(`👥 ${t('recetaPara', { n: num(n) })}`, M, y, `500 34px ${F}`, C.suave);
     y += 56;
     // Ingredientes
     const seccion = titulo => {
@@ -1458,7 +1463,6 @@ function vistaPlato(el, id) {
       <datalist id="dl-ing">${opcionesIng()}</datalist>
       <div class="acciones">
         <button class="boton primario" id="guardar">${t('guardar')}</button>
-        ${nuevo ? '' : `<button class="boton" id="compartir-receta">📤 ${t('compartirReceta')}</button>`}
         ${nuevo ? '' : `<button class="boton peligro" id="borrar">${t('borrarPlato')}</button>`}
       </div>
     </main>`;
@@ -1507,8 +1511,6 @@ function vistaPlato(el, id) {
   $('#tipo', el).onchange = e => { $('#fila-cat', el).hidden = e.target.value !== 'guarnicion'; };
 
 
-  const bComp = $('#compartir-receta', el);
-  if (bComp) bComp.onclick = () => guardando(() => compartirReceta(plato));
   $('#guardar', el).onclick = () => guardando(async () => {
     const nombre = $('#nombre', el).value.trim();
     const raciones = Number($('#raciones', el).value);
