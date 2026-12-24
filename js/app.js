@@ -169,13 +169,13 @@ const txtHace = n => n === 1 ? t('ultimaHace1') : t('ultimaHace', { n });
 const estrella = p => p.favorito ? '⭐ ' : '';
 
 // Hoja que sube desde abajo (ficha, elegir semana…). Devuelve la capa y la función para cerrarla.
-function abrirHoja(html, etiqueta = '') {
+function abrirHoja(html, etiqueta = '', alCerrar = null) {
   const capa = document.createElement('div');
   capa.className = 'ficha-capa';
   capa.innerHTML = `<article class="ficha" role="dialog" aria-modal="true" aria-label="${esc(etiqueta)}">
       <button class="icono cerrar" aria-label="${t('cerrar')}">✕</button>${html}</article>`;
   const esc_ = e => { if (e.key === 'Escape') cerrar(); };
-  const cerrar = () => { capa.classList.remove('abierta'); setTimeout(() => capa.remove(), 200); removeEventListener('keydown', esc_); };
+  const cerrar = () => { capa.classList.remove('abierta'); setTimeout(() => { capa.remove(); alCerrar?.(); }, 200); removeEventListener('keydown', esc_); };
   capa.addEventListener('click', e => { if (e.target === capa) cerrar(); });
   $('.cerrar', capa).onclick = cerrar;
   addEventListener('keydown', esc_);
@@ -209,10 +209,14 @@ const ICONO_VER = `<svg class="ico-ver" viewBox="0 0 24 24" width="18" height="1
   <path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></svg>`;
 const ICONO_PAPELERA = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"
   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>`;
-function verPlato(id) {
+// clave: { semana, dia, comida, orden } del menú si se abre desde un plato del menú.
+// Entonces el número de personas que se elija se guarda para esa comida (invitados…).
+function verPlato(id, clave = null) {
   const p = D().platos.find(x => x.id === id);
   if (!p) return;
-  let n = comensales();
+  const enMenu = () => clave && D().menu.find(m => store._match(m, clave));
+  let n = Number(enMenu()?.personas) || comensales();
+  let cambiado = false;
   const ingsPara = n => D().plato_ingredientes.filter(pi => pi.plato_id === p.id).map(pi => {
     const i = D().ingredientes.find(x => x.id === pi.ingrediente_id);
     return i && { nombre: nomIng(i), cant: fmtCantidad(pi.cantidad * n / p.raciones, i.unidad) };
@@ -233,15 +237,32 @@ function verPlato(id) {
       <div class="escala"><span>${t('paraPersonas')}</span>
         <button class="icono" data-escala="-1" aria-label="−">−</button><b id="escala-n">${num(n)}</b>
         <button class="icono" data-escala="1" aria-label="+">＋</button></div>
+      ${clave ? `<p class="ayuda" id="escala-ayuda">${t('personasMenuAyuda')}</p>` : ''}
       <div id="ficha-ings">${listaIngs(n)}</div>
       <p class="ayuda">${t('recetaOriginal', { n: num(p.raciones) })}</p>
       ${pasos.length ? `<h3>${t('pasoAPaso')}</h3><ol class="ficha-pasos">${pasos.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
       <button class="boton primario" id="ficha-cocina">👩‍🍳 ${t('modoCocina')}</button>
-      <a class="boton" href="#plato/${p.id}" id="ficha-editar" style="margin-top:10px">${t('editarPlato')}</a>`, p.nombre);
+      <a class="boton" href="#plato/${p.id}" id="ficha-editar" style="margin-top:10px">${t('editarPlato')}</a>`, p.nombre,
+    () => { if (cambiado && location.hash.split('/')[0] !== '#plato') { const y = scrollY; render(); scrollTo(0, y); } });
+  // Guardar las personas en esa comida del menú (sin tocar la receta ni otros días)
+  let espera;
+  const guardarPersonas = () => {
+    clearTimeout(espera);
+    espera = setTimeout(() => guardando(async () => {
+      const fila = enMenu();
+      if (!fila) return;
+      const { hogar_id, ...resto } = fila;
+      const personas = Math.abs(n - comensales()) < 1e-9 ? null : n;
+      if ((Number(fila.personas) || null) === personas) return;
+      await store.reemplazar('menu', clave, [{ ...resto, personas }]);
+      cambiado = true;
+    }), 400);
+  };
   $$('[data-escala]', capa).forEach(b => b.onclick = () => {
     n = Math.max(1, Math.round(n) + Number(b.dataset.escala));
     $('#escala-n', capa).textContent = num(n);
     $('#ficha-ings', capa).innerHTML = listaIngs(n);
+    if (clave) guardarPersonas();
   });
   $('#ficha-fav', capa).onclick = e => guardando(async () => {
     await store.update('platos', p.id, { favorito: !p.favorito });
@@ -257,6 +278,112 @@ function verPlato(id) {
     div.innerHTML = `<img src="${f}" alt="">`;
     div.hidden = false;
   }).catch(() => {});
+}
+
+// ---- Compartir una receta como imagen (siempre con el mismo diseño)
+const fmtExacto = (q, u) => u === 'gusto' ? t('alGusto')
+  : u === 'ud' ? `${num(q)} ${tUnidad('ud')}`
+  : q >= 1000 ? `${num(q / 1000)} ${u === 'g' ? 'kg' : 'l'}` : `${num(q)} ${u}`;
+async function compartirReceta(p) {
+  const ings = D().plato_ingredientes.filter(pi => pi.plato_id === p.id).map(pi => {
+    const i = D().ingredientes.find(x => x.id === pi.ingrediente_id);
+    return i && { nombre: nomIng(i), cant: fmtExacto(pi.cantidad, i.unidad), gusto: i.unidad === 'gusto' };
+  }).filter(Boolean).sort((a, b) => (a.gusto - b.gusto) || a.nombre.localeCompare(b.nombre, getIdioma()));
+  const pasos = String(p.receta || '').split(/\n+/).map(l => l.replace(/^\s*(\d+[.)-]?|[-•*])\s*/, '').trim()).filter(Boolean);
+  const foto = await store.foto(p.id).catch(() => null);
+  const img = foto ? await new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = foto; }) : null;
+
+  const W = 1080, M = 72, ANCHO = W - 2 * M;
+  const C = { fondo: '#fbf3e4', tarjeta: '#ffffff', verde: '#2f9e44', verdeClaro: '#e6f4ea', naranja: '#e8743b', texto: '#1c1c1e', suave: '#6c6c70', linea: '#ece6da' };
+  const F = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const lineas = (texto, ancho, fuente) => {
+    ctx.font = fuente;
+    const out = []; let l = '';
+    for (const w of String(texto).split(/\s+/)) {
+      const prueba = l ? l + ' ' + w : w;
+      if (ctx.measureText(prueba).width > ancho && l) { out.push(l); l = w; } else l = prueba;
+    }
+    if (l) out.push(l);
+    return out;
+  };
+  // Dibuja todo; con pintar=false solo mide la altura
+  const dibujar = pintar => {
+    let y = 0;
+    const txt = (s, x, yy, fuente, color, alin = 'left') => { if (!pintar) return; ctx.font = fuente; ctx.fillStyle = color; ctx.textAlign = alin; ctx.fillText(s, x, yy); };
+    if (pintar) { ctx.fillStyle = C.fondo; ctx.fillRect(0, 0, W, canvas.height); }
+    // Foto o franja de color
+    const altoCab = img ? 560 : 28;
+    if (pintar) {
+      if (img) {
+        const k = Math.max(W / img.width, altoCab / img.height);
+        const w = img.width * k, h = img.height * k;
+        ctx.drawImage(img, (W - w) / 2, (altoCab - h) / 2, w, h);
+      } else { ctx.fillStyle = C.verde; ctx.fillRect(0, 0, W, altoCab); }
+    }
+    y = altoCab + 64;
+    // Tipo y nombre
+    txt(t('tipo1.' + p.tipo).toUpperCase(), M, y, `700 30px ${F}`, C.naranja);
+    y += 24;
+    for (const l of lineas(p.nombre, ANCHO, `800 76px ${F}`)) { y += 84; txt(l, M, y, `800 76px ${F}`, C.texto); }
+    y += 56;
+    txt(`👥 ${t('recetaPara', { n: num(p.raciones) })}`, M, y, `500 34px ${F}`, C.suave);
+    y += 56;
+    // Ingredientes
+    const seccion = titulo => {
+      y += 40;
+      txt(titulo, M, y, `800 44px ${F}`, C.verde);
+      if (pintar) { ctx.fillStyle = C.verde; ctx.fillRect(M, y + 18, 72, 6); }
+      y += 44;
+    };
+    if (ings.length) {
+      seccion(t('ingredientes'));
+      for (const i of ings) {
+        const ls = lineas(i.nombre, ANCHO - 300, `500 36px ${F}`);
+        y += 54;
+        if (pintar) { ctx.fillStyle = C.naranja; ctx.beginPath(); ctx.arc(M + 9, y - 12, 7, 0, 7); ctx.fill(); }
+        ls.forEach((l, k) => txt(l, M + 34, y + k * 44, `500 36px ${F}`, C.texto));
+        txt(i.cant, W - M, y, `700 36px ${F}`, i.gusto ? C.suave : C.texto, 'right');
+        y += (ls.length - 1) * 44 + 18;
+        if (pintar) { ctx.fillStyle = C.linea; ctx.fillRect(M + 34, y, ANCHO - 34, 2); }
+      }
+      y += 20;
+    }
+    // Pasos
+    if (pasos.length) {
+      seccion(t('pasoAPaso'));
+      pasos.forEach((paso, k) => {
+        y += 34;
+        const ls = lineas(paso, ANCHO - 92, `400 36px ${F}`);
+        if (pintar) {
+          ctx.fillStyle = C.verdeClaro; ctx.beginPath(); ctx.arc(M + 28, y + 22, 28, 0, 7); ctx.fill();
+          txt(String(k + 1), M + 28, y + 35, `800 32px ${F}`, C.verde, 'center');
+        }
+        ls.forEach((l, j) => txt(l, M + 92, y + 34 + j * 50, `400 36px ${F}`, C.texto));
+        y += Math.max(56, ls.length * 50);
+      });
+    }
+    // Pie
+    y += 70;
+    if (pintar) { ctx.fillStyle = C.verde; ctx.fillRect(0, y, W, 110); }
+    txt(`🍴 ${t('appNombre')}`, W / 2, y + 68, `700 34px ${F}`, '#ffffff', 'center');
+    return y + 110;
+  };
+  canvas.width = W; canvas.height = 10;
+  canvas.height = dibujar(false);
+  dibujar(true);
+  const blob = await new Promise(ok => canvas.toBlob(ok, 'image/png'));
+  const nombreArchivo = norm(p.nombre).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
+  const file = new File([blob], nombreArchivo, { type: 'image/png' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: p.nombre }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nombreArchivo;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(t('recetaDescargada'));
 }
 
 // Modo cocina: pantalla completa, letra grande, un paso cada vez y sin que se apague la pantalla
@@ -352,9 +479,10 @@ function vistaMenuLectura(el) {
       if (!p) return '';
       const g = esGuarn(m.orden);
       const r = racionDe(m) !== 1 ? ` <small class="racion">(${txtRacion(racionDe(m))})</small>` : '';
-      const ver = g || p.preparado ? '' : ` <button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`;
+      const ver = g || p.preparado ? '' : ` <button class="ver" data-ver="${p.id}" data-clave="${m.dia}|${m.comida}|${m.orden || 'primero'}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`;
+      const pers = Number(m.personas) ? ` <small class="racion">(${t('nPersonas', { n: num(m.personas) })})</small>` : '';
       const pos = m.orden === 'postre';
-      return `<li class="${g ? 'guarnicion' : pos ? 'postre' : ''}">${g ? '<span class="pre">+ </span>' : pos ? `<span class="pre">${t('orden.postre')}: </span>` : ''}${esc(p.nombre)}${r}${ver}</li>`;
+      return `<li class="${g ? 'guarnicion' : pos ? 'postre' : ''}">${g ? '<span class="pre">+ </span>' : pos ? `<span class="pre">${t('orden.postre')}: </span>` : ''}${esc(p.nombre)}${r}${pers}${ver}</li>`;
     }).join('');
   };
   // Comprobación del día: mínimos de hidratos, verdura y proteína (comida + cena)
@@ -401,7 +529,8 @@ function vistaMenuLectura(el) {
   $('#editar', el).onclick = () => { editandoMenu = true; copiaMenu = D().menu.map(m => ({ ...m })); render(); };
   const auto = $('#auto', el);
   if (auto) auto.onclick = () => proponerMenu();
-  $$('[data-ver]', el).forEach(b => b.onclick = e => { e.stopPropagation(); verPlato(b.dataset.ver); });
+  const claveDe = b => { if (!b.dataset.clave) return null; const [dia, comida, orden] = b.dataset.clave.split('|'); return { semana, dia: Number(dia), comida, orden }; };
+  $$('[data-ver]', el).forEach(b => b.onclick = e => { e.stopPropagation(); verPlato(b.dataset.ver, claveDe(b)); });
   enlazarSemana(el);
   arrastrarDias(el);
 }
@@ -663,7 +792,7 @@ function vistaMenu(el) {
     const act = () => { b.hidden = !s.value || !!D().platos.find(p => p.id === s.value)?.preparado; };
     act();
     s.addEventListener('change', act);
-    b.onclick = () => verPlato(s.value);
+    b.onclick = () => verPlato(s.value, { semana, dia: Number(s.dataset.dia), comida: s.dataset.comida, orden: s.dataset.orden });
   });
   $('#copiar', el).onclick = () => elegirSemanaACopiar();
   $('#auto', el).onclick = () => proponerMenu();
@@ -1329,6 +1458,7 @@ function vistaPlato(el, id) {
       <datalist id="dl-ing">${opcionesIng()}</datalist>
       <div class="acciones">
         <button class="boton primario" id="guardar">${t('guardar')}</button>
+        ${nuevo ? '' : `<button class="boton" id="compartir-receta">📤 ${t('compartirReceta')}</button>`}
         ${nuevo ? '' : `<button class="boton peligro" id="borrar">${t('borrarPlato')}</button>`}
       </div>
     </main>`;
@@ -1377,6 +1507,8 @@ function vistaPlato(el, id) {
   $('#tipo', el).onchange = e => { $('#fila-cat', el).hidden = e.target.value !== 'guarnicion'; };
 
 
+  const bComp = $('#compartir-receta', el);
+  if (bComp) bComp.onclick = () => guardando(() => compartirReceta(plato));
   $('#guardar', el).onclick = () => guardando(async () => {
     const nombre = $('#nombre', el).value.trim();
     const raciones = Number($('#raciones', el).value);
@@ -1449,7 +1581,7 @@ function calcularLista() {
       const ing = D().ingredientes.find(i => i.id === pi.ingrediente_id);
       if (!ing) continue;
       const e = tot.get(ing.id) || { ing, cantidad: 0, platos: new Set() };
-      e.cantidad += pi.cantidad * n * (Number(m.racion) || 1) / p.raciones;
+      e.cantidad += pi.cantidad * (Number(m.personas) || n) * (Number(m.racion) || 1) / p.raciones;
       e.platos.add(p.nombre);
       tot.set(ing.id, e);
     }

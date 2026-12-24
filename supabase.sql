@@ -65,6 +65,8 @@ alter table platos add column if not exists favorito boolean not null default fa
 alter table platos add column if not exists preparado boolean not null default false;
 -- Sobras: la comida se hace con lo que sobró y no cuenta en la lista de la compra
 alter table menu add column if not exists sobras boolean not null default false;
+-- Personas para una comida concreta (invitados…); null = las de casa
+alter table menu add column if not exists personas numeric check (personas is null or personas > 0);
 alter table platos add column if not exists receta text;  -- pasos de la receta (opcional)
 -- De temporada: null = automático (según los ingredientes), 'si' o 'no' = ajuste manual
 alter table platos add column if not exists temporada text;
