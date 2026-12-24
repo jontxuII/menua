@@ -78,7 +78,8 @@ alter table platos drop constraint if exists platos_categoria_check;
 alter table platos add constraint platos_categoria_check check (categoria is null or categoria in ('proteina', 'verdura', 'hc'));
 alter table platos add column if not exists tipo text not null default 'segundo';
 alter table platos drop constraint if exists platos_tipo_check;
-update platos set tipo = 'segundo' where tipo not in ('primero', 'segundo', 'guarnicion');
+-- Solo corrige tipos desconocidos (nunca toca los postres al volver a ejecutar este archivo)
+update platos set tipo = 'segundo' where tipo not in ('primero', 'segundo', 'guarnicion', 'postre');
 alter table platos alter column tipo set default 'segundo';
 alter table platos add constraint platos_tipo_check check (tipo in ('primero', 'segundo', 'guarnicion', 'postre'));
 alter table menu   add column if not exists orden text not null default 'primero';
