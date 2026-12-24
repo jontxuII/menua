@@ -300,6 +300,8 @@ async function compartirReceta(p, n = p.raciones) {
 
   const W = 1080, M = 72, ANCHO = W - 2 * M;
   const C = { fondo: '#fbf3e4', tarjeta: '#ffffff', verde: '#2f9e44', verdeClaro: '#e6f4ea', naranja: '#e8743b', texto: '#1c1c1e', suave: '#6c6c70', linea: '#ece6da' };
+  // Postres: frambuesa y chocolate sobre rosa claro
+  if (p.tipo === 'postre') Object.assign(C, { fondo: '#fdf0f3', verde: '#c2185b', verdeClaro: '#fbe0ea', naranja: '#8d5524', linea: '#f3dde4' });
   const F = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
