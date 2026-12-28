@@ -72,6 +72,15 @@ header.top h1 { margin: 0; font-size: 28px; font-weight: 700; }
   border-radius: 18px 18px 0 0; padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
   transform: translateY(100%); transition: transform .22s ease-out; }
 .ficha-capa.abierta .ficha { transform: none; }
+/* Receta a pantalla completa */
+.ficha-capa.pantalla, .ficha-capa.pantalla.abierta { background: transparent; align-items: stretch; }
+.ficha-capa.pantalla .ficha { max-width: none; max-height: none; height: 100%; border-radius: 0; padding: 0; background: var(--fondo);
+  transform: translateX(100%); transition: transform .22s ease-out; overscroll-behavior: contain; }
+.ficha-capa.pantalla.abierta .ficha { transform: none; }
+.ficha-barra { position: sticky; top: 0; z-index: 2; padding: calc(6px + env(safe-area-inset-top)) 8px 6px;
+  background: color-mix(in srgb, var(--fondo) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.ficha-barra .atras { background: none; border: 0; color: var(--verde); font: inherit; font-size: 17px; font-weight: 500; padding: 8px 6px; cursor: pointer; }
+.ficha-cuerpo { max-width: 640px; margin: 0 auto; padding: 4px 20px calc(24px + env(safe-area-inset-bottom)); }
 .ficha .cerrar { position: absolute; top: 8px; right: 8px; font-size: 18px; color: var(--suave); }
 .ficha-tipo { margin: 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--verde); }
 .ficha h2 { margin: 4px 36px 6px 0; font-size: 24px; line-height: 1.2; }

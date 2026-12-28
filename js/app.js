@@ -169,19 +169,37 @@ const txtHace = n => n === 1 ? t('ultimaHace1') : t('ultimaHace', { n });
 const estrella = p => p.favorito ? '⭐ ' : '';
 
 // Hoja que sube desde abajo (ficha, elegir semana…). Devuelve la capa y la función para cerrarla.
-function abrirHoja(html, etiqueta = '', alCerrar = null) {
+// pantalla=true: se abre como pantalla completa con botón «atrás» (y el gesto/botón atrás del sistema)
+function abrirHoja(html, etiqueta = '', alCerrar = null, pantalla = false) {
   const capa = document.createElement('div');
-  capa.className = 'ficha-capa';
-  capa.innerHTML = `<article class="ficha" role="dialog" aria-modal="true" aria-label="${esc(etiqueta)}">
+  capa.className = 'ficha-capa' + (pantalla ? ' pantalla' : '');
+  capa.innerHTML = pantalla
+    ? `<article class="ficha" role="dialog" aria-modal="true" aria-label="${esc(etiqueta)}">
+        <div class="ficha-barra"><button class="atras">‹ ${t('atras')}</button></div><div class="ficha-cuerpo">${html}</div></article>`
+    : `<article class="ficha" role="dialog" aria-modal="true" aria-label="${esc(etiqueta)}">
       <button class="icono cerrar" aria-label="${t('cerrar')}">✕</button>${html}</article>`;
+  let cerrada = false;
+  const quitar = () => {
+    if (cerrada) return; cerrada = true;
+    removeEventListener('keydown', esc_); removeEventListener('popstate', alVolver);
+    capa.classList.remove('abierta'); setTimeout(() => { capa.remove(); alCerrar?.(); }, 220);
+  };
+  const alVolver = () => quitar();
+  // cerrar(): vuelve atrás en el historial si la pantalla añadió una entrada
+  const cerrar = () => { if (pantalla && !cerrada && history.state?.ficha) history.back(); else quitar(); };
   const esc_ = e => { if (e.key === 'Escape') cerrar(); };
-  const cerrar = () => { capa.classList.remove('abierta'); setTimeout(() => { capa.remove(); alCerrar?.(); }, 200); removeEventListener('keydown', esc_); };
-  capa.addEventListener('click', e => { if (e.target === capa) cerrar(); });
-  $('.cerrar', capa).onclick = cerrar;
+  if (pantalla) {
+    history.pushState({ ficha: true }, '');
+    addEventListener('popstate', alVolver);
+    $('.atras', capa).onclick = cerrar;
+  } else {
+    capa.addEventListener('click', e => { if (e.target === capa) cerrar(); });
+    $('.cerrar', capa).onclick = cerrar;
+  }
   addEventListener('keydown', esc_);
   document.body.append(capa);
   requestAnimationFrame(() => capa.classList.add('abierta'));
-  return { capa, cerrar };
+  return { capa, cerrar, quitar };
 }
 
 // Reduce una foto a JPEG de como mucho 900 px para guardarla
@@ -227,7 +245,7 @@ function verPlato(id, clave = null) {
   const pasos = String(p.receta || '').split(/\n+/).map(l => l.replace(/^\s*(\d+[.)-]?|[-•*])\s*/, '').trim()).filter(Boolean);
   const nut = nutrientesPorPersona(p, D());
   const hace = ultimaVez(p.id);
-  const { capa, cerrar } = abrirHoja(`
+  const { capa, cerrar, quitar } = abrirHoja(`
       <div class="ficha-foto" hidden></div>
       <p class="ficha-tipo">${t('tipo1.' + p.tipo)}${deTemporada(p, D()) ? ` · 🌱 ${t('deTemporada')}` : ''}</p>
       <h2>${esc(p.nombre)} <button class="fav ${p.favorito ? 'si' : ''}" id="ficha-fav" aria-label="${t('favorito')}" aria-pressed="${!!p.favorito}">${p.favorito ? '★' : '☆'}</button></h2>
@@ -244,7 +262,7 @@ function verPlato(id, clave = null) {
       <button class="boton primario" id="ficha-cocina">👩‍🍳 ${t('modoCocina')}</button>
       <button class="boton" id="ficha-compartir" style="margin-top:10px">📤 ${t('compartirReceta')}</button>
       <a class="boton" href="#plato/${p.id}" id="ficha-editar" style="margin-top:10px">${t('editarPlato')}</a>`, p.nombre,
-    () => { if (cambiado && location.hash.split('/')[0] !== '#plato') { const y = scrollY; render(); scrollTo(0, y); } });
+    () => { if (cambiado && location.hash.split('/')[0] !== '#plato') { const y = scrollY; render(); scrollTo(0, y); } }, true);
   // Guardar las personas en esa comida del menú (sin tocar la receta ni otros días)
   let espera;
   const guardarPersonas = () => {
@@ -272,7 +290,8 @@ function verPlato(id, clave = null) {
     e.target.setAttribute('aria-pressed', !!p.favorito);
   });
   $('#ficha-cocina', capa).onclick = () => modoCocina(p, ingsPara(n), pasos);
-  $('#ficha-editar', capa).onclick = () => cerrar();
+  // Al editar, la pantalla se sustituye por el editor (atrás vuelve aquí desde el editor)
+  $('#ficha-editar', capa).onclick = e => { e.preventDefault(); quitar(); history.replaceState(null, '', '#plato/' + p.id); render(); scrollTo(0, 0); };
   $('#ficha-compartir', capa).onclick = () => guardando(() => compartirReceta(p, n));
   store.foto(p.id).then(f => {
     if (!f) return;
