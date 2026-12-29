@@ -77,7 +77,7 @@ const TXT = {
     'tipo1.primero': 'Lehen platera', 'tipo1.segundo': 'Bigarren platera', 'tipo1.guarnicion': 'Osagarria', 'tipo1.postre': 'Postrea',
     'nuevo.primero': '＋ Lehen plater berria', 'nuevo.segundo': '＋ Bigarren plater berria', 'nuevo.guarnicion': '＋ Osagarri berria', 'nuevo.postre': '＋ Postre berria',
     actualizando: 'Eguneratzen…', soltarActualizar: 'Askatu eguneratzeko',
-    'unidad.ud': 'ale', alGusto: 'gustora',
+    'unidad.ud': 'ale', alGusto: 'gustora', 'unidad.cda': 'koilarakada', 'unidad.cdas': 'koilarakada', 'unidad.cdta': 'koilaratxokada', 'unidad.cdtas': 'koilaratxokada',
     secciones: {
       'Fruta y verdura': 'Fruta eta barazkiak', 'Panadería': 'Okindegia',
       'Charcutería y quesos': 'Hestebeteak eta gaztak', 'Carne': 'Haragia',
@@ -260,7 +260,7 @@ const TXT = {
     'tipo1.primero': 'Primer plato', 'tipo1.segundo': 'Segundo plato', 'tipo1.guarnicion': 'Guarnición', 'tipo1.postre': 'Postre',
     'nuevo.primero': '＋ Nuevo primer plato', 'nuevo.segundo': '＋ Nuevo segundo plato', 'nuevo.guarnicion': '＋ Nueva guarnición', 'nuevo.postre': '＋ Nuevo postre',
     actualizando: 'Actualizando…', soltarActualizar: 'Suelta para actualizar',
-    'unidad.ud': 'ud', alGusto: 'al gusto',
+    'unidad.ud': 'ud', alGusto: 'al gusto', 'unidad.cda': 'cucharada', 'unidad.cdas': 'cucharadas', 'unidad.cdta': 'cucharadita', 'unidad.cdtas': 'cucharaditas',
     secciones: {},
 
     semAnterior: 'Semana anterior', semSiguiente: 'Semana siguiente',
@@ -386,4 +386,5 @@ export function t(clave, vars = {}) {
 // Las secciones y la unidad "ud" se guardan en castellano en la base de datos;
 // solo se traducen al mostrarlas.
 export const tSeccion = s => TXT[idioma].secciones[s] || s;
-export const tUnidad = u => (u === 'ud' ? t('unidad.ud') : u === 'gusto' ? t('alGusto') : u);
+export const tUnidad = (u, q = 1) => (u === 'ud' ? t('unidad.ud') : u === 'gusto' ? t('alGusto')
+  : u === 'cda' || u === 'cdta' ? t('unidad.' + u + (q > 1 ? 's' : '')) : u);

@@ -77,7 +77,8 @@ export function nutrientesPorPersona(plato, data) {
     if (!ing || ing.unidad === 'gusto') continue;
     let info = infoIngrediente(ing);
     if (plato.categoria && !info.hc && !info.prot && !info.verdura) info = { ...info, verdura: false, ...RESPALDO[plato.categoria] };
-    const gramos = ing.unidad === 'ud' ? pi.cantidad * info.pesoUd : pi.cantidad;
+    // Cucharada ≈ 15 g, cucharadita ≈ 5 g
+    const gramos = ing.unidad === 'ud' ? pi.cantidad * info.pesoUd : ing.unidad === 'cda' ? pi.cantidad * 15 : ing.unidad === 'cdta' ? pi.cantidad * 5 : pi.cantidad;
     r.hc += gramos * info.hc / 100;
     r.proteina += gramos * info.prot / 100;
     if (info.verdura) r.verdura += gramos;

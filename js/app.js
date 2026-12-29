@@ -13,7 +13,18 @@ export const SECCIONES = [
   'Droguería y limpieza', 'Otros',
 ];
 // 'gusto' = sin cantidad (especias, sal…): no cuenta en la lista y va a la despensa
-const UNIDADES = ['g', 'ml', 'ud', 'gusto'];
+// 'cda'/'cdta' = cucharada/cucharadita: medidas de receta; como 'gusto', no van a la lista (despensa)
+const UNIDADES = ['g', 'ml', 'ud', 'cda', 'cdta', 'gusto'];
+const sinCompra = u => u === 'gusto' || u === 'cda' || u === 'cdta';
+// Medios: 0,5 → ½, 1,5 → 1½
+const fmtMedio = q => { const r = Math.max(0.5, Math.round(q * 2) / 2), e = Math.floor(r); return r - e ? (e ? `${e}½` : '½') : String(e); };
+// Cantidad para la receta (ficha, modo cocina, imagen): g/ml a 5, unidades y cucharadas a medios
+function fmtReceta(q, u) {
+  if (u === 'gusto') return t('alGusto');
+  if (u === 'ud' || u === 'cda' || u === 'cdta') return `${fmtMedio(q)} ${tUnidad(u, q)}`;
+  const v = Math.max(5, Math.round(q / 5) * 5);
+  return v >= 1000 ? `${num(v / 1000)} ${u === 'g' ? 'kg' : 'l'}` : `${v} ${u}`;
+}
 const COMIDAS = ['comida', 'cena'];
 const TIPOS = ['primero', 'segundo', 'guarnicion', 'postre'];
 
@@ -65,6 +76,7 @@ function fmtSemana(s) {
 
 function fmtCantidad(q, u) {
   if (u === 'gusto') return t('alGusto');
+  if (u === 'cda' || u === 'cdta') return `${fmtMedio(q)} ${tUnidad(u, q)}`;
   if (u === 'ud') return `${Math.ceil(q - 1e-9)} ${tUnidad('ud')}`;
   const v = Math.ceil(q / 10 - 1e-9) * 10; // redondeo hacia arriba a 10 g/ml
   if (v >= 1000) return `${num(v / 1000)} ${u === 'g' ? 'kg' : 'l'}`;
@@ -237,7 +249,7 @@ function verPlato(id, clave = null) {
   let cambiado = false;
   const ingsPara = n => D().plato_ingredientes.filter(pi => pi.plato_id === p.id).map(pi => {
     const i = D().ingredientes.find(x => x.id === pi.ingrediente_id);
-    return i && { nombre: nomIng(i), cant: fmtCantidad(pi.cantidad * n / p.raciones, i.unidad) };
+    return i && { nombre: nomIng(i), cant: fmtReceta(pi.cantidad * n / p.raciones, i.unidad) };
   }).filter(Boolean).sort((a, b) => a.nombre.localeCompare(b.nombre, getIdioma()));
   const listaIngs = n => { const l = ingsPara(n); return l.length
     ? `<ul class="ficha-ings">${l.map(i => `<li><span>${esc(i.nombre)}</span><span>${i.cant}</span></li>`).join('')}</ul>`
@@ -302,16 +314,11 @@ function verPlato(id, clave = null) {
 }
 
 // ---- Compartir una receta como imagen (siempre con el mismo diseño)
-// Cantidades escaladas: g/ml a 5, unidades a ½
-const redondeo = (q, u) => u === 'gusto' ? q : u === 'ud' ? Math.max(0.5, Math.round(q * 2) / 2) : Math.max(5, Math.round(q / 5) * 5);
-const fmtExacto = (q, u) => u === 'gusto' ? t('alGusto')
-  : u === 'ud' ? `${num(q)} ${tUnidad('ud')}`
-  : q >= 1000 ? `${num(q / 1000)} ${u === 'g' ? 'kg' : 'l'}` : `${num(q)} ${u}`;
 async function compartirReceta(p, n = p.raciones) {
   const k = n / p.raciones;
   const ings = D().plato_ingredientes.filter(pi => pi.plato_id === p.id).map(pi => {
     const i = D().ingredientes.find(x => x.id === pi.ingrediente_id);
-    return i && { nombre: nomIng(i), cant: fmtExacto(redondeo(pi.cantidad * k, i.unidad), i.unidad), gusto: i.unidad === 'gusto' };
+    return i && { nombre: nomIng(i), cant: fmtReceta(pi.cantidad * k, i.unidad), gusto: i.unidad === 'gusto' };
   }).filter(Boolean).sort((a, b) => (a.gusto - b.gusto) || a.nombre.localeCompare(b.nombre, getIdioma()));
   const pasos = String(p.receta || '').split(/\n+/).map(l => l.replace(/^\s*(\d+[.)-]?|[-•*])\s*/, '').trim()).filter(Boolean);
   const foto = await store.foto(p.id).catch(() => null);
@@ -1023,7 +1030,7 @@ function vistaSimple(el) {
           <select id="s-cat">${CATEGORIAS.map(c => `<option value="${c}">${t('cat.' + c)}</option>`).join('')}</select></label>
         <label class="fila"><span class="etq">${t('racionPersona')}</span>
           <span class="con-sufijo"><input id="s-cant" type="number" min="0" step="any" inputmode="decimal" value="150">
-          <select id="s-unidad" style="width:auto">${UNIDADES.filter(u => u !== 'gusto').map(u => `<option value="${u}">${tUnidad(u)}</option>`).join('')}</select></span></label>
+          <select id="s-unidad" style="width:auto">${UNIDADES.filter(u => !sinCompra(u)).map(u => `<option value="${u}">${tUnidad(u)}</option>`).join('')}</select></span></label>
         <label class="fila"><span class="etq">${t('seccion')}</span>
           <select id="s-seccion">${SECCIONES.map(s => `<option value="${s}">${tSeccion(s)}</option>`).join('')}</select></label>
       </section>
@@ -1510,7 +1517,7 @@ function vistaPlato(el, id) {
       </div>
       <div class="l2">
         <input class="i-cant" type="number" min="0" step="any" inputmode="decimal" placeholder="${t('cantidad')}" value="${f.cantidad}">
-        <select class="i-unidad"><option value="" ${f.unidad ? '' : 'selected'}>${t('unidad')}</option>${UNIDADES.map(u => `<option value="${u}" ${u === f.unidad ? 'selected' : ''}>${tUnidad(u)}</option>`).join('')}</select>
+        <select class="i-unidad"><option value="" ${f.unidad ? '' : 'selected'}>${t('unidad')}</option>${UNIDADES.map(u => `<option value="${u}" ${u === f.unidad ? 'selected' : ''}>${tUnidad(u, 1)}</option>`).join('')}</select>
         <select class="i-seccion"><option value="" ${f.seccion ? '' : 'selected'}>${t('seccion')}</option>${SECCIONES.map(s => `<option value="${s}" ${s === f.seccion ? 'selected' : ''}>${tSeccion(s)}</option>`).join('')}</select>
       </div>`;
     // "Al gusto": sin cantidad
@@ -1561,10 +1568,10 @@ function vistaPlato(el, id) {
       let ing = buscarIngrediente(D().ingredientes, f.nombre) || buscarIngrediente(nuevos, f.nombre);
       if (!ing) {
         ing = ingredienteNuevo(f.nombre, buscarIngrediente(catalogo, f.nombre), f.unidad, f.seccion);
-        if (f.unidad === 'gusto') ing.despensa = true;
+        if (sinCompra(f.unidad)) ing.despensa = true;
         nuevos.push(ing);
       } else if (ing.unidad !== f.unidad || ing.seccion !== f.seccion) {
-        await store.update('ingredientes', ing.id, { unidad: f.unidad, seccion: f.seccion, ...(f.unidad === 'gusto' ? { despensa: true } : {}) });
+        await store.update('ingredientes', ing.id, { unidad: f.unidad, seccion: f.seccion, ...(sinCompra(f.unidad) ? { despensa: true } : {}) });
       }
       relaciones.push({ plato_id: plato.id, ingrediente_id: ing.id, cantidad: f.cantidad });
     }
@@ -1610,7 +1617,7 @@ function calcularLista() {
     }
   }
   // Lo de la despensa va aparte. El resto, por sección del súper o por tienda.
-  const enCasa = i => i.despensa || i.unidad === 'gusto';
+  const enCasa = i => i.despensa || sinCompra(i.unidad);
   const despensa = [...tot.values()].filter(e => enCasa(e.ing));
   const porTienda = localStorage.getItem('ms.agrupar') === 'tienda';
   const secc = e => SECCIONES.includes(e.ing.seccion) ? e.ing.seccion : 'Otros';

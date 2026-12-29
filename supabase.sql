@@ -58,7 +58,7 @@ alter table ingredientes add column if not exists despensa boolean not null defa
 alter table ingredientes add column if not exists tienda text;
 -- Unidad 'gusto' (al gusto): especias y similares, sin cantidad
 alter table ingredientes drop constraint if exists ingredientes_unidad_check;
-alter table ingredientes add constraint ingredientes_unidad_check check (unidad in ('g', 'ml', 'ud', 'gusto'));
+alter table ingredientes add constraint ingredientes_unidad_check check (unidad in ('g', 'ml', 'ud', 'gusto', 'cda', 'cdta'));
 -- Platos favoritos
 alter table platos add column if not exists favorito boolean not null default false;
 -- Platos preparados (comprados ya hechos): su único ingrediente es el propio producto
