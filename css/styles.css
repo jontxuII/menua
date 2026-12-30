@@ -388,7 +388,7 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
 /* ---------- Aspecto (Ezarpenak) y piezas que solo usan los otros temas (css/temas.css) */
 .ico-tab { display: none; }
 .anadir-plato i { font-style: normal; }
-.temas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 2px 0 10px; }
+.temas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 2px 0 10px; }
 .temas button { font: inherit; font-size: 15px; color: inherit; background: none; border: 2px solid var(--linea); border-radius: 14px; padding: 8px 6px 9px; cursor: pointer; }
 .temas button[aria-checked="true"] { border-color: var(--verde); font-weight: 600; }
 .temas .mini { display: flex; flex-direction: column; justify-content: center; gap: 5px; height: 84px; border-radius: 8px; overflow: hidden; margin-bottom: 7px; background: #f2f2f7; padding: 0 8px; }
@@ -401,3 +401,8 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
 .temas .mini-colores i { flex: 1; height: auto; border-radius: 0; box-shadow: none; background: #ffd02e; }
 .temas .mini-colores i:nth-child(2) { flex: 2; background: #ff8fb0; }
 .temas .mini-colores i:nth-child(3) { background: #8cc0ff; }
+.temas .mini-nevera { background: #9fd4cd; gap: 9px; padding: 0 22px; }
+.temas .mini-nevera i { height: 26px; border-radius: 2px; box-shadow: 1px 2px 3px rgba(20,60,60,.35); background: radial-gradient(circle at 50% 4px, #d7263d 0 4px, transparent 4.5px) #fff; }
+.temas .mini-nevera i:nth-child(2) { background: radial-gradient(circle at 50% 4px, #1b6ec2 0 4px, transparent 4.5px) #ffe570; }
+.temas .mini-nevera i:nth-child(3) { display: none; }
+@media (min-width: 560px) { .temas { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

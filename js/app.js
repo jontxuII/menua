@@ -143,13 +143,15 @@ async function guardando(fn) {
 }
 
 // ------------------------------------------------------------ Tema (se guarda en cada dispositivo)
-// '' = el de siempre; 'mesa' = Mesa puesta; 'colores' = Colores. Los estilos están en css/temas.css.
-const TEMAS = ['', 'mesa', 'colores'];
+// '' = el de siempre; 'nevera' = Nevera; 'mesa' = Mesa puesta; 'colores' = Colores. Los estilos están en css/temas.css.
+const TEMAS = ['', 'nevera', 'mesa', 'colores'];
 const tema = () => document.documentElement.dataset.tema || '';
+const unDia = () => ['mesa', 'colores'].includes(tema()); // Menua con un solo día abierto; en los demás se ven los siete
+const conDibujo = () => ['mesa', 'nevera'].includes(tema()); // recetas y listas de platos con el plato dibujado
 function aplicarTema(x) {
   if (x) document.documentElement.dataset.tema = x; else delete document.documentElement.dataset.tema;
   localStorage.setItem('ms.tema', x);
-  $('meta[name="theme-color"]').content = { mesa: '#cf2a22', colores: '#231942' }[x] || '#2f9e44';
+  $('meta[name="theme-color"]').content = { nevera: '#9fd4cd', mesa: '#cf2a22', colores: '#231942' }[x] || '#2f9e44';
 }
 // Los emojis de los botones solo salen en el tema de siempre
 const emo = x => tema() ? '' : `${x} `;
@@ -170,7 +172,7 @@ function imgPlato(p) {
 }
 let ojoFotos = null; // las fotos se piden cuando su plato entra en la pantalla
 async function ponerFotos(el) {
-  if (tema() !== 'mesa') return;
+  if (!conDibujo()) return;
   const con = await store.conFoto().catch(() => new Set());
   if (!con.size) return;
   ojoFotos ||= new IntersectionObserver(vistos => vistos.forEach(async ({ target: img, isIntersecting }) => {
@@ -205,7 +207,7 @@ const indiceHoy = () => (new Date().getDay() + 6) % 7;
 let diaSel = indiceHoy(); // día abierto en los temas Mesa puesta y Colores (-1 = todos cerrados)
 // Deja un día de Menua arriba del todo, justo debajo de la cabecera
 function irADia(i) {
-  if (tema()) {
+  if (unDia()) {
     if (diaSel !== i) { diaSel = i; vistaMenu($('#vista')); }
     // En Mesa puesta solo se ve ese día; en Colores se baja solo si no cabe en la pantalla
     const d = tema() === 'colores' && $$('#vista .dia')[i];
@@ -214,14 +216,14 @@ function irADia(i) {
     return;
   }
   const dia = $$('#vista .dia')[i];
-  if (dia) scrollTo(0, i ? scrollY + dia.getBoundingClientRect().top - $('header.top').offsetHeight - 12 : 0);
+  if (dia) scrollTo(0, i ? scrollY + dia.getBoundingClientRect().top - $('header.top').offsetHeight - (tema() ? 20 : 12) : 0);
 }
 function irAHoy() {
   if (enMenu() && semana === lunesHoy()) irADia(indiceHoy());
 }
 // Al entrar y salir de Aldatu se sigue viendo el mismo día
 function renderMismoDia() {
-  if (tema()) { render(); if (diaSel >= 0) irADia(diaSel); return; }
+  if (unDia()) { render(); if (diaSel >= 0) irADia(diaSel); return; }
   const borde = $('header.top').getBoundingClientRect().bottom;
   const i = $$('#vista .dia').findIndex(d => d.getBoundingClientRect().bottom > borde + 40);
   const arriba = scrollY < 5;
@@ -339,7 +341,7 @@ function verPlato(id, clave = null) {
   const hace = ultimaVez(p.id);
   const { capa, cerrar, quitar } = abrirHoja(`
       <div class="ficha-foto" hidden></div>
-      <div class="ficha-cab">${tema() === 'mesa' ? `<div class="ficha-plato">${imgPlato(p)}</div>` : ''}
+      <div class="ficha-cab">${conDibujo() ? `<div class="ficha-plato">${imgPlato(p)}</div>` : ''}
       <p class="ficha-tipo">${t('tipo1.' + p.tipo)}${deTemporada(p, D()) ? ` · 🌱 ${t('deTemporada')}` : ''}</p>
       <h2>${esc(p.nombre)} <button class="fav ${p.favorito ? 'si' : ''}" id="ficha-fav" aria-label="${t('favorito')}" aria-pressed="${!!p.favorito}">${p.favorito ? '★' : '☆'}</button></h2>
       <p class="ficha-nut">${ICO_NUT('hc')} ${Math.round(nut.hc)} g · ${ICO_NUT('verdura')} ${Math.round(nut.verdura)} g · ${ICO_NUT('proteina')} ${Math.round(nut.proteina)} g <small>${t('porPersona')}</small></p></div>
@@ -389,7 +391,7 @@ function verPlato(id, clave = null) {
   $('#ficha-editar', capa).onclick = e => { e.preventDefault(); quitar(); history.replaceState(null, '', '#plato/' + p.id); render(); scrollTo(0, 0); };
   $('#ficha-compartir', capa).onclick = () => guardando(() => compartirReceta(p, n));
   store.foto(p.id).then(f => {
-    if (!f || tema() === 'mesa') return; // en Mesa puesta la foto va dentro del plato
+    if (!f || conDibujo()) return; // con dibujo, la foto va dentro del plato
     const div = $('.ficha-foto', capa);
     div.innerHTML = `<img src="${f}" alt="">`;
     div.hidden = false;
@@ -590,6 +592,11 @@ function diasTema(editar) {
   };
   const cuerpo = i => COMIDAS.map(c => editar ? comidaEditar(i, c) : comidaL(i, c)).join('');
   const lectura = i => editar ? '' : `lectura" data-dia-tarjeta="${i + 1}`;
+  if (tema() === 'nevera') {
+    return `<div class="puerta">${dias.map(x => `
+      <section class="dia nota ${x.f === hoy ? 'hoy' : ''} ${lectura(x.i)}" style="--c: var(--d${x.i + 1})">
+        <h2>${x.nombre} <small>${fecha(x.f).getDate()} ${mes(fecha(x.f))}</small>${editar ? '' : checksDia(x.i + 1)}</h2>${cuerpo(x.i)}</section>`).join('')}</div>`;
+  }
   if (mesa) {
     const d = dias[diaSel];
     return `
@@ -993,7 +1000,7 @@ function buscarPlato(comida, cambiar = null) {
   for (const pi of D().plato_ingredientes) if (nombres.has(pi.ingrediente_id)) ingsDe.set(pi.plato_id, [...(ingsDe.get(pi.plato_id) || []), nombres.get(pi.ingrediente_id)]);
   const fila = (p, sub) => {
     const puesto = filasComida(comida).some(m => m.plato_id === p.id);
-    return `<li><button data-plato="${p.id}" aria-pressed="${puesto}">${tema() === 'mesa' ? imgPlato(p) : ''}<span class="txt"><span>${p.preparado ? emo('🛒') : ''}${estrella(p)}${resaltar(p.nombre, q)}${marcaHC(p)}</span>
+    return `<li><button data-plato="${p.id}" aria-pressed="${puesto}">${conDibujo() ? imgPlato(p) : ''}<span class="txt"><span>${p.preparado ? emo('🛒') : ''}${estrella(p)}${resaltar(p.nombre, q)}${marcaHC(p)}</span>
       <small>${esc(sub)}</small></span><span class="b-marca" aria-hidden="true">${puesto ? '✓' : '＋'}</span></button></li>`;
   };
   const pintar = () => {
@@ -1532,7 +1539,7 @@ function vistaPlatos(el) {
     const items = platosOrdenados().filter(p => (!soloFav || p.favorito) && (!nq || norm(p.nombre).includes(nq) || ingDe(p).some(i => norm(i.nombre).includes(nq) || norm(nombreEu(i)).includes(nq))));
     // En los temas nuevos se toca el plato para ver la receta (se edita desde ella) y la estrella lo hace favorito
     const htmlTema = lista => lista.map(p => {
-      const con = `${tema() === 'mesa' ? imgPlato(p) : ''}<span class="txt"><strong>${esc(p.nombre)}${marcaHC(p)}</strong><small>${esc(ingDe(p).map(nomIng).join(', ') || t('sinIngredientes'))}</small></span>`;
+      const con = `${conDibujo() ? imgPlato(p) : ''}<span class="txt"><strong>${esc(p.nombre)}${marcaHC(p)}</strong><small>${esc(ingDe(p).map(nomIng).join(', ') || t('sinIngredientes'))}</small></span>`;
       return `<li>${p.tipo === 'guarnicion' || p.preparado ? `<a class="it" href="#${p.preparado ? 'preparado' : 'plato'}/${p.id}">${con}</a>` : `<button class="it" data-ver="${p.id}">${con}</button>`}
         <button class="fav ${p.favorito ? 'si' : ''}" data-fav="${p.id}" aria-label="${t('favorito')}: ${esc(p.nombre)}" aria-pressed="${!!p.favorito}">${p.favorito ? '★' : '☆'}</button></li>`;
     }).join('') || `<li class="vacio">${t('noPlatos')}</li>`;

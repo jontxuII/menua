@@ -1,5 +1,6 @@
 /* Temas que se eligen en Ezarpenak. Cada uno cambia las variables de styles.css y lo que necesita.
    Las letras van en la propia app (carpeta fonts) para que funcionen sin conexión. */
+@font-face { font-family: Bitter; src: url(../fonts/bitter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: Fredoka; src: url(../fonts/fredoka.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
 @font-face { font-family: Grandstander; src: url(../fonts/grandstander.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: Nunito; src: url(../fonts/nunito.woff2) format("woff2"); font-weight: 200 1000; font-display: swap; }
@@ -271,3 +272,90 @@
 [data-tema] .dia.hoy { border-left: 0; box-shadow: none; }
 [data-tema] ::placeholder { color: var(--suave); opacity: 1; }
 @media (max-width: 350px) { [data-tema] header.top h1 { font-size: 28px; } }
+
+/* ============================================================ Nevera: notas de papel con imanes */
+[data-tema="nevera"] {
+  --fondo: #9fd4cd; --tarjeta: #ffffff; --texto: #22303c; --suave: #4d5a66; --linea: #d3e0e2;
+  --verde: #b01e33; --verde-claro: #e4f1f1; --sobre: #ffffff; --rojo: #b01e33; --campo: #e4f1f1; --radio: 8px;
+  --nav-texto: #4d5a66; --nav-activo: #b01e33; --foco: #1b5fae;
+  --sobre-puerta: #23403f; --hoy: #ffe570; --hoy-t: #22303c; --hoy-s: #574b0c; --hoy-l: #cdb23a; --sombra: 2px 5px 9px rgba(20, 60, 60, .28);
+  --d1: #d7263d; --d2: #1b6ec2; --d3: #f2b400; --d4: #2c8a3d; --d5: #7a3fb0; --d6: #e2571e; --d7: #10898c;
+}
+@media (prefers-color-scheme: dark) {
+  [data-tema="nevera"] {
+    --fondo: #12292a; --tarjeta: #23403f; --texto: #f1f6f4; --suave: #b4c9c6; --linea: #3b5a58;
+    --verde: #ff9d9f; --verde-claro: #315250; --sobre: #35090f; --rojo: #ffa9a9; --campo: #315250;
+    --nav-texto: #b4c9c6; --nav-activo: #ff9d9f; --foco: #8cc0ff;
+    --sobre-puerta: #b4d0cc; --hoy: #6b5510; --hoy-t: #fff8df; --hoy-s: #f0dfa0; --hoy-l: #94792a; --sombra: 2px 5px 9px rgba(0, 0, 0, .45);
+  }
+}
+[data-tema="nevera"] body { font-family: Bitter, Georgia, serif; font-size: 16px; }
+[data-tema="nevera"] header.top h1 { font-size: 31px; font-weight: 800; letter-spacing: -.01em; }
+[data-tema="nevera"] :is(h2, h3, .boton, .chip, .boton-cab) { font-weight: 700; }
+[data-tema="nevera"] :is(.semana span, .icono, .volver, .volver a) { color: var(--texto); }
+[data-tema="nevera"] nav.tabs { background: var(--tarjeta); border-top: 0; box-shadow: 0 -3px 10px rgba(20, 60, 60, .25); }
+[data-tema="nevera"] :is(main > .ayuda, .resumen, .vacio) { color: var(--sobre-puerta); }
+[data-tema="nevera"] .resumen a { color: inherit; text-decoration: underline; }
+[data-tema="nevera"] :is(.sub, .grupo h3) { font-size: 19px; font-weight: 700; color: var(--texto); }
+[data-tema="nevera"] .tarjeta { box-shadow: var(--sombra); border-radius: 2px; }
+/* Sobre la puerta, los botones son blancos; dentro de un papel, del color de los campos */
+[data-tema="nevera"] :is(.boton, .boton-cab, .chip, .segmentado):not(.primario, .activo, .whatsapp) { background: var(--tarjeta); }
+[data-tema="nevera"] :is(.boton, .boton-cab, .chip) { box-shadow: 0 2px 0 rgba(20, 60, 60, .22); }
+[data-tema="nevera"] main > input[type="search"], [data-tema="nevera"] .b-cab input[type="search"], [data-tema="nevera"] main > textarea { background: var(--tarjeta); }
+[data-tema="nevera"] :is(.tarjeta, .ficha, .grupo) :is(.boton, .chip, .segmentado):not(.primario, .activo, .whatsapp) { background: var(--campo); box-shadow: none; }
+[data-tema="nevera"] .b-cab :is(.chip, .boton-cab):not(.primario, .activo) { background: var(--tarjeta); }
+[data-tema="nevera"] .fila-ing { background: var(--tarjeta); box-shadow: var(--sombra); border-radius: 2px; }
+[data-tema="nevera"] .fav.si { color: #a87400; }
+@media (prefers-color-scheme: dark) { [data-tema="nevera"] .fav.si { color: #ffd35a; } }
+/* Menua */
+[data-tema="nevera"] .puerta { display: flex; flex-direction: column; gap: 24px; padding: 6px 0 22px; }
+[data-tema="nevera"] .dia.nota { position: relative; background: var(--tarjeta); padding: 18px 16px 12px; border-radius: 2px; box-shadow: var(--sombra); rotate: -.5deg; }
+[data-tema="nevera"] .dia.nota:nth-child(even) { rotate: .6deg; }
+[data-tema="nevera"] .dia.nota::before { content: ""; position: absolute; top: -11px; left: 50%; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: var(--c); box-shadow: inset -3px -4px 0 rgba(0, 0, 0, .18), 1px 4px 4px rgba(20, 60, 60, .4); }
+[data-tema="nevera"] .dia.nota.hoy { background: var(--hoy); color: var(--hoy-t); --suave: var(--hoy-s); --linea: var(--hoy-l); }
+[data-tema="nevera"] .nota h2 { display: flex; align-items: baseline; gap: 6px; font-size: 21px; font-weight: 800; }
+[data-tema="nevera"] .nota h2 small { font-size: 15px; font-weight: 500; }
+[data-tema="nevera"] .nota .checks { align-self: center; }
+[data-tema="nevera"] .nota :is(.comida-l, .comida) { border-top: 2px dotted var(--linea); margin-top: 6px; padding-top: 6px; }
+[data-tema="nevera"] .nota .comida-l > .etq { font-size: 15px; line-height: 32px; width: 72px; }
+[data-tema="nevera"] .nota .comida-l > .etq small { display: block; line-height: 1.2; }
+[data-tema="nevera"] .nota .comida-l li { font-size: 17px; font-weight: 600; padding: 0; line-height: 1.3; }
+[data-tema="nevera"] .nota .comida-l li:is(.guarnicion, .postre) { font-size: 16px; font-weight: 500; }
+[data-tema="nevera"] .nota .it { display: block; width: 100%; padding: 5px 0; }
+[data-tema="nevera"] .nota .nada { line-height: 32px; }
+[data-tema="nevera"] .nota .comida-tit span { font-size: 16px; font-weight: 700; }
+[data-tema="nevera"] .nota .plato-m .nom { font-weight: 600; }
+[data-tema="nevera"] .nota.hoy .anadir-plato, [data-tema="nevera"] .nota.hoy .mas-op { color: inherit; }
+[data-tema="nevera"] .dia.nota.arrastrando { box-shadow: 4px 14px 26px rgba(10, 40, 40, .45); }
+[data-tema="nevera"] .dia.nota.destino { box-shadow: 0 0 0 3px var(--verde), var(--sombra); }
+/* Platerak y buscador: un papel con renglones */
+[data-tema="nevera"] :is(.lista-platos, .b-lista ul, .grupo ul) { background: var(--tarjeta); border-radius: 2px; box-shadow: var(--sombra); }
+[data-tema="nevera"] .lista-platos li { display: flex; align-items: center; padding: 0 6px 0 12px; }
+[data-tema="nevera"] .lista-platos .it { flex: 1; min-width: 0; min-height: 68px; padding: 8px 0; display: flex; align-items: center; gap: 12px; }
+[data-tema="nevera"] .lista-platos .it::after { content: none; }
+[data-tema="nevera"] :is(.lista-platos, .b-lista) .dib { width: 52px; height: 52px; flex: none; }
+[data-tema="nevera"] .lista-platos strong { font-weight: 700; }
+[data-tema="nevera"] :is(.lista-platos, .b-lista) .vacio { color: var(--suave); }
+[data-tema="nevera"] :is(.lista-platos li, .item, .b-lista li, .fila, .ficha-ings li) { border-color: var(--linea); }
+[data-tema="nevera"] :is(.lista-platos li + li, .item + li, .b-lista li + li, .fila + .fila) { border-top-width: 1.5px; }
+[data-tema="nevera"] .b-marca { background: var(--campo); }
+[data-tema="nevera"] .b-lista .sub { color: var(--texto); }
+[data-tema="nevera"] .b-pie { background: var(--tarjeta); border-top: 0; box-shadow: 0 -3px 8px rgba(20, 60, 60, .2); }
+[data-tema="nevera"] .grupo .check { border-color: var(--suave); }
+[data-tema="nevera"] .grupo.despensa summary { color: var(--texto); }
+/* Receta y cocina */
+[data-tema="nevera"] .dib.foto { object-fit: cover; aspect-ratio: 1; border-radius: 50%; border: 3px solid #fff; background: #fff; }
+[data-tema="nevera"] .ficha-capa.pantalla:not(.buscador) .ficha { background: var(--tarjeta); }
+[data-tema="nevera"] .ficha-capa.pantalla:not(.buscador) .ficha-barra { background: var(--fondo); }
+[data-tema="nevera"] .ficha-barra .atras { color: var(--texto); font-weight: 700; min-height: 44px; }
+[data-tema="nevera"] .ficha-cab { margin: -4px -20px 16px; padding: 4px 20px 18px; background: var(--fondo); }
+[data-tema="nevera"] .ficha-cab :is(.ficha-tipo, .ficha-nut, .ficha-nut small, .fav:not(.si)) { color: var(--sobre-puerta); }
+[data-tema="nevera"] .ficha-plato { text-align: center; }
+[data-tema="nevera"] .ficha-plato .dib { width: 190px; height: 190px; filter: drop-shadow(2px 6px 5px rgba(20, 60, 60, .35)); }
+[data-tema="nevera"] .ficha-plato .dib.foto { border-width: 11px; }
+[data-tema="nevera"] .ficha h2 { font-size: 27px; font-weight: 800; }
+[data-tema="nevera"] .ficha h3 { font-size: 19px; }
+[data-tema="nevera"] .cocina { background: var(--hoy); color: var(--hoy-t); }
+[data-tema="nevera"] .cocina :is(header, .ficha-ings li) { border-color: var(--hoy-l); }
+[data-tema="nevera"] .cocina :is(header span, .paso-n, .c-aviso, .icono) { color: inherit; }
+[data-tema="nevera"] .cocina footer .boton:not(.primario) { background: var(--tarjeta); }
