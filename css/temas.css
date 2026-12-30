@@ -1,0 +1,273 @@
+/* Temas que se eligen en Ezarpenak. Cada uno cambia las variables de styles.css y lo que necesita.
+   Las letras van en la propia app (carpeta fonts) para que funcionen sin conexión. */
+@font-face { font-family: Fredoka; src: url(../fonts/fredoka.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: Grandstander; src: url(../fonts/grandstander.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Nunito; src: url(../fonts/nunito.woff2) format("woff2"); font-weight: 200 1000; font-display: swap; }
+
+/* ============================================================ Común a los dos */
+[data-tema] body { font-size: 17px; }
+[data-tema] header.top { border-bottom: 0; background: var(--fondo); backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-tema] nav.tabs { backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-tema] nav.tabs a { font-size: 13px; padding: 8px 0 5px; gap: 2px; color: var(--nav-texto); }
+[data-tema] nav.tabs a > span { display: none; }
+[data-tema] nav.tabs a.activo { color: var(--nav-activo); font-weight: 700; }
+[data-tema] .ico-tab { display: block; }
+[data-tema] .ico-t { display: block; }
+[data-tema] .boton.primario, [data-tema] .boton-cab.primario, [data-tema] .chip.activo, [data-tema] [aria-pressed="true"] > .b-marca,
+[data-tema] .item.hecho .check, [data-tema] .chk-todo, [data-tema] .op-racion button[aria-pressed="true"], [data-tema] .cocina footer .boton.primario { background: var(--verde); color: var(--sobre); }
+[data-tema] .item.hecho .check::after { color: var(--sobre); }
+[data-tema] .boton { background: var(--campo); }
+[data-tema] .boton.whatsapp { background: #25d366; color: #06210f; }
+[data-tema] .boton-cab, [data-tema] .chip { min-height: 40px; padding: 0 16px; border: 0; background: var(--campo); color: var(--texto); display: inline-flex; align-items: center; justify-content: center; }
+[data-tema] .b-tipos .chip { padding: 0 8px; }
+[data-tema] .icono { color: var(--texto); }
+[data-tema] .sub, [data-tema] .grupo h3, [data-tema] .comida-tit span, [data-tema] .ficha-tipo { text-transform: none; letter-spacing: 0; }
+[data-tema] .segmentado { background: var(--campo); border-radius: var(--radio); padding: 4px; }
+[data-tema] .segmentado button { border-radius: calc(var(--radio) - 4px); min-height: 40px; }
+[data-tema] .segmentado button.activo { background: var(--verde); color: var(--sobre); box-shadow: none; }
+[data-tema] .segmentado button.activo .n { color: inherit; }
+[data-tema] input[type="search"] { background: var(--campo); min-height: 48px; padding: 0 16px; border-radius: var(--radio); }
+[data-tema] .chips { margin: -2px 0 10px; }
+[data-tema] .ficha { background: var(--tarjeta); }
+[data-tema] .ficha-capa.pantalla .ficha { background: var(--fondo); }
+[data-tema] .ficha-nut { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+[data-tema] .ficha-barra { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-tema] .ficha-pasos li { padding-left: 44px; min-height: 32px; }
+[data-tema] .ficha-pasos li::before { width: 32px; height: 32px; font-size: 16px; background: var(--verde); color: var(--sobre); }
+[data-tema] .a-despensa { opacity: .8; filter: none; }
+[data-tema] .chk.no { filter: grayscale(1); opacity: .3; }
+[data-tema] .it { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; }
+[data-tema] button.it { cursor: pointer; }
+[data-tema] .fila-dia, [data-tema] .dia.banda { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+[data-tema] .fila-dia.arrastrando { background: var(--fondo); }
+[data-tema] .lista-platos .fav { min-width: 44px; min-height: 44px; }
+[data-tema] :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+[data-tema] input:focus, [data-tema] select:focus { outline: 2px solid var(--foco); outline-offset: -2px; }
+
+/* ============================================================ Mesa puesta */
+[data-tema="mesa"] {
+  --fondo: #ffffff; --tarjeta: #ffffff; --texto: #33141a; --suave: #74525a; --linea: #f6dcd7;
+  --verde: #cf2a22; --verde-claro: #fbe9e6; --sobre: #ffffff; --rojo: #b81f1a; --campo: #fbe9e6; --radio: 16px;
+  --nav-texto: #74525a; --nav-activo: #cf2a22; --foco: #1b5fb0;
+  --cuadro: rgba(214, 44, 36, .62); --mantel: #ffffff; --bazkaria: #ffc93c; --bazkaria-t: #33141a; --afaria: #2b69ad; --hoy: #ffd873; --rosa: #fbd9d3;
+}
+@media (prefers-color-scheme: dark) {
+  [data-tema="mesa"] {
+    --fondo: #1d1012; --tarjeta: #1d1012; --texto: #fbeeea; --suave: #cba9a5; --linea: #42282b;
+    --verde: #ff7a6b; --verde-claro: #42282b; --sobre: #2a0d0b; --rojo: #ff9a8e; --campo: #38211f; --nav-texto: #cba9a5; --nav-activo: #ff8c7e; --foco: #8cc0ff;
+    --cuadro: rgba(150, 30, 26, .6); --mantel: #4a2422; --bazkaria: #8a5f05; --bazkaria-t: #fff6e0; --afaria: #1f4a7c; --hoy: #7a5610; --rosa: #5b302c;
+  }
+}
+[data-tema="mesa"] body { font-family: Fredoka, "Trebuchet MS", sans-serif; }
+[data-tema="mesa"] header.top h1 { font-size: 32px; }
+[data-tema="mesa"] :is(h2, h3, strong, .boton, .chip, .boton-cab) { font-weight: 600; }
+[data-tema="mesa"] nav.tabs { background: var(--fondo); border-top: 2px solid var(--linea); }
+[data-tema="mesa"] .tarjeta { padding: 4px 0; }
+[data-tema="mesa"] :is(.sub, .grupo h3) { font-size: 19px; font-weight: 600; color: var(--verde); margin-left: 0; }
+[data-tema="mesa"] .grupo ul { padding: 0; }
+[data-tema="mesa"] :is(.item, .fila, .lista-platos li, .miembros li, .b-lista li, .ficha-ings li) { border-color: var(--linea); }
+[data-tema="mesa"] :is(.item + li, .fila + .fila, .miembros li + li) { border-top-width: 2px; }
+[data-tema="mesa"] .check { border-color: var(--verde); }
+[data-tema="mesa"] .fila-ing, [data-tema="mesa"] textarea { background: var(--campo); }
+[data-tema="mesa"] .fila-ing { padding: 10px; }
+[data-tema="mesa"] .fila-ing :is(input, select) { background-color: var(--fondo); }
+[data-tema="mesa"] .fav.si { color: var(--verde); }
+/* Menua */
+[data-tema="mesa"] .tira { display: flex; gap: 4px; margin: -8px -6px 12px; }
+[data-tema="mesa"] .tira button { font: inherit; color: inherit; background: none; border: 0; flex: 1; min-width: 0; height: 58px; padding: 0; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; cursor: pointer; }
+[data-tema="mesa"] .tira b { font-size: 14px; font-weight: 500; }
+[data-tema="mesa"] .tira span { font-size: 18px; }
+[data-tema="mesa"] .tira .hoy { background: var(--hoy); }
+[data-tema="mesa"] .tira [aria-pressed="true"] { background: var(--verde); color: var(--sobre); }
+[data-tema="mesa"] .mantel { margin: 0 -16px; padding: 16px 16px 22px; background-color: var(--mantel); background-size: 44px 44px;
+  background-image: linear-gradient(90deg, var(--cuadro) 50%, transparent 50%), linear-gradient(var(--cuadro) 50%, transparent 50%); }
+[data-tema="mesa"] .mantel h2 { display: flex; align-items: center; margin: 0 0 14px; padding: 7px 16px; min-height: 46px; font-size: 25px; line-height: 1.2; background: var(--fondo); border-radius: 18px; }
+[data-tema="mesa"] .mantel :is(.comida-l, .comida) { display: block; border: 0; margin: 0; padding: 8px 14px 16px; border-radius: 22px; background: var(--bazkaria); color: var(--bazkaria-t); }
+[data-tema="mesa"] .mantel :is(.comida-l + .comida-l, .comida + .comida) { margin-top: 14px; background: var(--afaria); color: #fff; }
+[data-tema="mesa"] .mantel .etq { color: inherit; }
+[data-tema="mesa"] .comida-l > .etq { display: flex; align-items: center; justify-content: space-between; width: auto; min-height: 34px; font-size: 19px; font-weight: 600; }
+[data-tema="mesa"] .mantel small { color: inherit; font-size: 14px; }
+[data-tema="mesa"] .mantel .comida-tit span { color: inherit; font-size: 19px; }
+[data-tema="mesa"] .mantel .mas-op { color: inherit; }
+[data-tema="mesa"] .mantel .nada { color: inherit; display: block; padding: 8px 0; font-size: 18px; }
+[data-tema="mesa"] .mantel .sobras li { opacity: 1; }
+[data-tema="mesa"] :is(.comida-l ul, .platos-m) { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 12px 8px; }
+[data-tema="mesa"] .comida-l li { flex: 1 1 92px; max-width: 160px; font-size: 16px; color: inherit; padding: 0; }
+[data-tema="mesa"] .mantel :is(.it, .plato-m) { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-weight: 500; line-height: 1.15; font-size: 16px; }
+[data-tema="mesa"] .mantel .dib { width: 100%; max-width: 138px; aspect-ratio: 1; filter: drop-shadow(0 5px 4px rgba(50, 15, 10, .35)); }
+[data-tema="mesa"] li:is(.guarnicion, .postre) .dib { max-width: 108px; width: 78%; }
+[data-tema="mesa"] .mantel .plato-m { flex: 1 1 92px; width: auto; max-width: 120px; padding: 0; }
+[data-tema="mesa"] .mantel .plato-m::after { content: none; }
+[data-tema="mesa"] .mantel .plato-m .etq { order: 3; width: auto; padding: 1px 9px; border-radius: 9px; font-size: 14px; background: rgba(255, 255, 255, .4); }
+[data-tema="mesa"] .mantel .comida + .comida .etq { background: rgba(0, 0, 0, .28); }
+@media (prefers-color-scheme: dark) { [data-tema="mesa"] .mantel .plato-m .etq { background: rgba(0, 0, 0, .3); } }
+[data-tema="mesa"] .mantel .plato-m .nom { flex: none; }
+[data-tema="mesa"] .mantel .anadir-plato { flex: 1 1 92px; width: auto; max-width: 120px; color: inherit; text-align: center; line-height: 1.15; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+[data-tema="mesa"] .mantel .anadir-plato i { width: 86px; height: 86px; margin-top: 6px; border: 3px dashed currentColor; border-radius: 50%; display: grid; place-items: center; font-size: 30px; }
+[data-tema="mesa"] .todas h3 { font-size: 21px; margin: 18px 0 4px; }
+[data-tema="mesa"] .fila-dia + .fila-dia { border-top: 2px solid var(--linea); }
+[data-tema="mesa"] .fila-dia button { font: inherit; color: inherit; background: none; border: 0; width: 100%; text-align: left; display: flex; gap: 12px; padding: 9px 0; cursor: pointer; }
+[data-tema="mesa"] .fila-dia b { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; background: var(--campo); }
+[data-tema="mesa"] .fila-dia.hoy b { background: var(--hoy); }
+[data-tema="mesa"] .fila-dia [aria-pressed="true"] b { background: var(--verde); color: var(--sobre); }
+[data-tema="mesa"] .fila-dia .ln { display: block; font-size: 16px; }
+[data-tema="mesa"] .fila-dia small { color: var(--suave); font-size: 14px; }
+[data-tema="mesa"] .fila-dia.destino { box-shadow: 0 0 0 3px var(--verde); border-radius: 14px; }
+/* Fotos dentro del plato */
+[data-tema="mesa"] .dib.foto { object-fit: cover; aspect-ratio: 1; border-radius: 50%; border: 7px solid #fff; background: #fff; }
+/* Platerak */
+[data-tema="mesa"] .panel .lista-platos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; background: none; overflow: visible; border-radius: 0; margin-top: 12px; }
+[data-tema="mesa"] .panel .lista-platos li { position: relative; display: block; border: 0; border-radius: 22px; background: var(--bazkaria); color: var(--bazkaria-t); }
+[data-tema="mesa"] .panel .lista-platos li:is(:nth-child(4n+2), :nth-child(4n+3)) { background: var(--rosa); color: var(--texto); }
+[data-tema="mesa"] .panel .lista-platos .vacio { grid-column: 1 / -1; background: none; }
+[data-tema="mesa"] .panel .lista-platos .it { width: 100%; height: 100%; padding: 14px 10px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; line-height: 1.2; }
+[data-tema="mesa"] .panel .lista-platos .it::after { content: none; }
+[data-tema="mesa"] .panel .lista-platos .dib { width: 118px; height: 118px; filter: drop-shadow(0 5px 4px rgba(50, 15, 10, .3)); }
+[data-tema="mesa"] .panel .lista-platos .txt { flex: none; width: 100%; }
+[data-tema="mesa"] .panel .lista-platos small { color: inherit; opacity: .85; margin-top: 2px; }
+[data-tema="mesa"] .panel .lista-platos .fav { position: absolute; top: 2px; right: 2px; color: inherit; }
+[data-tema="mesa"] .b-lista .dib { width: 48px; height: 48px; flex: none; }
+[data-tema="mesa"] .b-lista .dib.foto { border-width: 3px; box-shadow: 0 0 0 1px var(--linea); }
+[data-tema="mesa"] .b-lista li button { padding: 8px 0; }
+[data-tema="mesa"] .b-lista ul { border-radius: 0; }
+[data-tema="mesa"] .b-marca { background: var(--campo); }
+/* Receta */
+[data-tema="mesa"] .ficha-capa.pantalla .ficha-barra { position: sticky; }
+[data-tema="mesa"] .ficha-barra .atras { background: var(--fondo); color: var(--texto); font-weight: 600; border-radius: 22px; min-height: 44px; padding: 0 16px 0 12px; margin-left: 6px; }
+[data-tema="mesa"] .ficha-plato { margin: calc(-62px - env(safe-area-inset-top)) -20px 14px; padding: calc(66px + env(safe-area-inset-top)) 0 20px; text-align: center; background-color: var(--mantel); background-size: 44px 44px;
+  background-image: linear-gradient(90deg, var(--cuadro) 50%, transparent 50%), linear-gradient(var(--cuadro) 50%, transparent 50%); }
+[data-tema="mesa"] .ficha-plato .dib { width: 236px; height: 236px; filter: drop-shadow(0 8px 6px rgba(50, 15, 10, .35)); }
+[data-tema="mesa"] .ficha-plato .dib.foto { border-width: 14px; }
+[data-tema="mesa"] .ficha h2 { font-size: 29px; }
+[data-tema="mesa"] .ficha h3 { font-size: 21px; }
+[data-tema="mesa"] .ficha-ings li { border-bottom-width: 2px; }
+[data-tema="mesa"] .cocina { background: var(--bazkaria); color: var(--bazkaria-t); }
+[data-tema="mesa"] .cocina :is(header, .ficha-ings li) { border-color: rgba(0, 0, 0, .18); }
+[data-tema="mesa"] .cocina :is(header span, .paso-n, .c-aviso, .icono) { color: inherit; }
+[data-tema="mesa"] .cocina footer .boton:not(.primario) { background: var(--fondo); }
+
+/* ============================================================ Colores */
+[data-tema="colores"] {
+  --fondo: #ffffff; --tarjeta: #ffffff; --texto: #231942; --suave: #544a70; --linea: #e2dcf0;
+  --verde: #231942; --verde-claro: #eeeaf7; --sobre: #ffffff; --rojo: #b3123f; --campo: #eeeaf7; --radio: 14px;
+  --nav: #231942; --nav-texto: #d5cdec; --nav-activo: #ffd02e; --foco: #c81e74; --tinta: #231942; --hueco: #ffffff;
+  --d1: #ffd02e; --d2: #ff9a5a; --d3: #ff8fb0; --d4: #c7a2ff; --d5: #8cc0ff; --d6: #5fd6c4; --d7: #b7e04b;
+}
+@media (prefers-color-scheme: dark) {
+  [data-tema="colores"] {
+    --fondo: #150f29; --tarjeta: #150f29; --texto: #f4f0ff; --suave: #bdb2da; --linea: #392f5c;
+    --verde: #ffd02e; --verde-claro: #2c2349; --sobre: #231942; --rojo: #ff8fab; --campo: #2c2349;
+    --nav: #0d0920; --nav-texto: #bdb2da; --foco: #ff8fb0; --tinta: #ffffff; --hueco: rgba(0, 0, 0, .28);
+    --d1: #735500; --d2: #8a3f10; --d3: #8c2347; --d4: #56309a; --d5: #1f4f91; --d6: #0d6358; --d7: #46640a;
+  }
+}
+[data-tema="colores"] body { font-family: Nunito, "Avenir Next", sans-serif; font-weight: 500; }
+[data-tema="colores"] :is(h1, h2, h3, .banda-tit, .paso-n) { font-family: Grandstander, "Trebuchet MS", sans-serif; font-weight: 800; }
+[data-tema="colores"] header.top h1 { font-size: 36px; line-height: 1.1; }
+[data-tema="colores"] :is(.boton, .chip, .boton-cab, .semana span, strong, .cant) { font-weight: 800; }
+[data-tema="colores"] .semana span { color: var(--texto); }
+[data-tema="colores"] nav.tabs { background: var(--nav); border-top: 0; }
+[data-tema="colores"] :is(.sub, .grupo h3) { font-size: 22px; line-height: 1.2; color: var(--texto); margin: 20px 0 6px; }
+/* Menua: franjas */
+[data-tema="colores"] .bandas { margin: -12px -16px 14px; }
+[data-tema="colores"] .banda { background: var(--c); color: var(--tinta); }
+[data-tema="colores"] .banda-cab { font: inherit; color: inherit; background: none; border: 0; display: block; width: 100%; padding: 9px 18px; text-align: left; cursor: pointer; }
+[data-tema="colores"] .banda-cab:focus-visible { outline-offset: -4px; outline-color: var(--tinta); }
+[data-tema="colores"] .banda-tit { display: flex; justify-content: space-between; align-items: baseline; font-size: 25px; line-height: 1.1; }
+[data-tema="colores"] .banda-tit b { font-weight: inherit; }
+[data-tema="colores"] .banda.hoy .banda-tit b:last-child { background: var(--tinta); color: var(--c); border-radius: 12px; padding: 1px 9px 0; margin-right: -9px; }
+[data-tema="colores"] .abierta .banda-cab { padding-top: 14px; }
+[data-tema="colores"] .abierta .banda-tit { font-size: 40px; line-height: 1; }
+[data-tema="colores"] .banda .ln { display: block; font-size: 15px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-tema="colores"] .banda-cuerpo { padding: 0 18px 16px; }
+[data-tema="colores"] .banda :is(.comida-l, .comida) { display: block; border: 0; margin: 0; padding: 6px 0 0; }
+[data-tema="colores"] .banda :is(small, .etq, .nada, .mas-op, .comida-tit span) { color: inherit; }
+[data-tema="colores"] .banda .comida-l > .etq { display: flex; gap: 8px; width: auto; font-size: 16px; font-weight: 700; }
+[data-tema="colores"] .banda .comida-l > .etq small { font-size: 14px; font-weight: 800; }
+[data-tema="colores"] .banda .comida-tit { min-height: 30px; padding: 0; }
+[data-tema="colores"] .banda .comida-tit span { font-size: 16px; font-weight: 700; }
+[data-tema="colores"] .banda .comida-tit .mas-op { margin: -5px 0; }
+[data-tema="colores"] .banda .comida-l li { font-size: 22px; font-weight: 800; line-height: 1.2; padding: 0; color: inherit; }
+[data-tema="colores"] .banda .comida-l li:is(.guarnicion, .postre) { font-size: 18px; font-weight: 700; }
+[data-tema="colores"] .banda .it { display: block; width: 100%; padding: 5px 0; }
+[data-tema="colores"] .banda .nada { font-size: 19px; }
+[data-tema="colores"] .banda .checks { display: inline-flex; margin: 10px 0 0; padding: 6px 12px; border-radius: 16px; background: #fff; gap: 8px; }
+[data-tema="colores"] .banda .chk-todo { background: #231942; color: #fff; }
+[data-tema="colores"] .banda .plato-m { flex-direction: row-reverse; min-height: 40px; }
+[data-tema="colores"] .banda .plato-m::after { content: none; }
+[data-tema="colores"] .banda .plato-m .nom { font-size: 21px; font-weight: 800; }
+[data-tema="colores"] .banda .plato-m .etq { width: auto; font-weight: 700; }
+[data-tema="colores"] .banda .anadir-plato { width: auto; color: inherit; font-size: 18px; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+[data-tema="colores"] .banda.destino { box-shadow: inset 0 0 0 4px var(--tinta); }
+/* Platerak y buscador: una franja por plato */
+[data-tema="colores"] .lista-platos { margin: 10px -16px 0; border-radius: 0; background: none; }
+[data-tema="colores"] .lista-platos li { display: flex; align-items: center; border: 0; color: var(--tinta); padding: 0 8px 0 18px; }
+[data-tema="colores"] .lista-platos .vacio { color: var(--suave); padding: 16px 18px; }
+[data-tema="colores"] :is(.lista-platos, .b-lista ul) li:nth-child(7n+1) { background: var(--d1); }
+[data-tema="colores"] :is(.lista-platos, .b-lista ul) li:nth-child(7n+2) { background: var(--d2); }
+[data-tema="colores"] :is(.lista-platos, .b-lista ul) li:nth-child(7n+3) { background: var(--d3); }
+[data-tema="colores"] :is(.lista-platos, .b-lista ul) li:nth-child(7n+4) { background: var(--d4); }
+[data-tema="colores"] :is(.lista-platos, .b-lista ul) li:nth-child(7n+5) { background: var(--d5); }
+[data-tema="colores"] :is(.lista-platos, .b-lista ul) li:nth-child(7n+6) { background: var(--d6); }
+[data-tema="colores"] :is(.lista-platos, .b-lista ul) li:nth-child(7n+7) { background: var(--d7); }
+[data-tema="colores"] .lista-platos li.vacio { background: none; }
+[data-tema="colores"] .lista-platos .it { flex: 1; min-width: 0; min-height: 72px; padding: 8px 0; display: flex; align-items: center; }
+[data-tema="colores"] .lista-platos .it::after { content: none; }
+[data-tema="colores"] .lista-platos > li > a:not(.it) { padding: 11px 0; }
+[data-tema="colores"] .lista-platos > li > a:not(.it)::after { content: none; }
+[data-tema="colores"] .lista-platos strong { font-family: Grandstander, sans-serif; font-size: 20px; line-height: 1.15; }
+[data-tema="colores"] .lista-platos :is(small, .fav, .ver) { color: inherit; }
+[data-tema="colores"] .b-lista { padding-left: 0; padding-right: 0; border-top: 0; }
+[data-tema="colores"] .b-lista .sub { margin: 16px 18px 6px; }
+[data-tema="colores"] .b-lista ul { border-radius: 0; background: none; }
+[data-tema="colores"] .b-lista li { border: 0; color: var(--tinta); }
+[data-tema="colores"] .b-lista li button { padding: 8px 18px; font-weight: 700; }
+[data-tema="colores"] .b-lista .txt > span { font-family: Grandstander, sans-serif; font-weight: 800; font-size: 19px; }
+[data-tema="colores"] .b-lista :is(small, mark) { color: inherit; }
+[data-tema="colores"] .b-lista mark { text-decoration: underline; text-decoration-thickness: 3px; }
+[data-tema="colores"] .b-marca { background: var(--hueco); color: inherit; width: 32px; height: 32px; }
+[data-tema="colores"] .b-pie { background: var(--nav); color: #fff; border-top: 0; }
+[data-tema="colores"] .b-pie span { color: var(--nav-texto); }
+/* Zerrenda: una franja por sección */
+[data-tema="colores"] .grupo { margin: 0 -16px; padding: 12px 18px 14px; background: var(--c, var(--campo)); }
+[data-tema="colores"] .grupo:nth-of-type(7n+1) { --c: var(--d1); } [data-tema="colores"] .grupo:nth-of-type(7n+2) { --c: var(--d2); }
+[data-tema="colores"] .grupo:nth-of-type(7n+3) { --c: var(--d3); } [data-tema="colores"] .grupo:nth-of-type(7n+4) { --c: var(--d4); }
+[data-tema="colores"] .grupo:nth-of-type(7n+5) { --c: var(--d5); } [data-tema="colores"] .grupo:nth-of-type(7n+6) { --c: var(--d6); }
+[data-tema="colores"] .grupo:nth-of-type(7n+7) { --c: var(--d7); }
+[data-tema="colores"] .grupo:is(.cogidos, .despensa, :has(#extras)) { --c: var(--campo); }
+[data-tema="colores"] .grupo:not(.cogidos, .despensa, :has(#extras)) { color: var(--tinta); }
+[data-tema="colores"] .grupo:not(.cogidos, .despensa, :has(#extras)) :is(h3, small, .icono) { color: inherit; }
+[data-tema="colores"] .grupo h3 { margin: 0; font-size: 24px; }
+[data-tema="colores"] .grupo ul { background: none; padding: 0; margin: 0; }
+[data-tema="colores"] .grupo .item + li { border-top: 0; }
+[data-tema="colores"] .grupo .nom { font-weight: 800; font-size: 18px; }
+[data-tema="colores"] .grupo .check { background: var(--hueco); border-color: currentColor; }
+[data-tema="colores"] .grupo #extra, [data-tema="colores"] .grupo .boton.mini { background: var(--fondo); }
+[data-tema="colores"] .grupo.despensa summary { color: var(--texto); font-weight: 800; }
+[data-tema="colores"] .item.hecho :is(.nom, .cant) { color: inherit; opacity: .75; }
+/* Receta y cocina: el color del plato */
+[data-tema="colores"] .ficha-capa.pantalla:not(.buscador) .ficha-barra { background: var(--c); }
+[data-tema="colores"] .ficha-barra .atras { color: var(--tinta); font-weight: 800; padding: 8px 12px; min-height: 44px; }
+[data-tema="colores"] .ficha-cab { margin: -4px -20px 14px; padding: 22px 20px 20px; background: var(--c); color: var(--tinta); }
+[data-tema="colores"] .ficha-foto:not([hidden]) { margin: -4px -20px 4px; padding: 6px 20px 0; background: var(--c); }
+[data-tema="colores"] .ficha-cab .ficha-tipo { color: inherit; font-size: 16px; font-weight: 700; }
+[data-tema="colores"] .ficha-cab h2 { font-size: 40px; line-height: 1; margin: 2px 0 14px; }
+[data-tema="colores"] .ficha-cab .fav { color: inherit; font-size: 30px; }
+[data-tema="colores"] .ficha-cab .ficha-nut { display: inline-flex; color: #231942; background: #fff; border-radius: 16px; padding: 6px 12px; }
+[data-tema="colores"] .ficha-cab .ficha-nut small { color: inherit; }
+[data-tema="colores"] .ficha h3 { font-size: 22px; }
+[data-tema="colores"] .ficha-tipo { color: var(--suave); }
+[data-tema="colores"] .cocina { background: var(--c); color: var(--tinta); }
+[data-tema="colores"] .cocina :is(header, .ficha-ings li) { border-color: rgba(0, 0, 0, .18); }
+[data-tema="colores"] .cocina :is(header span, .paso-n, .c-aviso, .icono) { color: inherit; }
+[data-tema="colores"] .cocina .paso-n { font-size: 30px; text-transform: none; letter-spacing: 0; }
+[data-tema="colores"] .cocina .paso { font-weight: 700; }
+[data-tema="colores"] .cocina footer .boton:not(.primario) { background: var(--hueco); color: inherit; }
+/* Ezarpenak: cada apartado, una franja */
+[data-tema="colores"] [data-vista="ajustes"] main > .tarjeta { background: none; padding: 0 0 8px; margin: 0; border-radius: 0; }
+[data-tema="colores"] textarea, [data-tema="colores"] .fila-ing { background: var(--campo); }
+[data-tema="colores"] .fila-ing { padding: 10px; }
+[data-tema="colores"] .fila-ing :is(input, select) { background-color: var(--fondo); }
+[data-tema] .dia.hoy { border-left: 0; box-shadow: none; }
+[data-tema] ::placeholder { color: var(--suave); opacity: 1; }
+@media (max-width: 350px) { [data-tema] header.top h1 { font-size: 28px; } }

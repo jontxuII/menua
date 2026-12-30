@@ -1,4 +1,5 @@
 import { LocalStore, SupabaseStore, uuid } from './store.js';
+import { dibujoDe } from './dibujos.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { altoEnHidratos, hidratosPorPersona, nutrientesPorPersona, MINIMOS_DIA } from './nutricion.js';
 import { INGREDIENTES_BASE, NOMBRES_EU } from './ingredientes-base.js';
@@ -141,6 +142,48 @@ async function guardando(fn) {
   finally { ocupado--; }
 }
 
+// ------------------------------------------------------------ Tema (se guarda en cada dispositivo)
+// '' = el de siempre; 'mesa' = Mesa puesta; 'colores' = Colores. Los estilos están en css/temas.css.
+const TEMAS = ['', 'mesa', 'colores'];
+const tema = () => document.documentElement.dataset.tema || '';
+function aplicarTema(x) {
+  if (x) document.documentElement.dataset.tema = x; else delete document.documentElement.dataset.tema;
+  localStorage.setItem('ms.tema', x);
+  $('meta[name="theme-color"]').content = { mesa: '#cf2a22', colores: '#231942' }[x] || '#2f9e44';
+}
+// Los emojis de los botones solo salen en el tema de siempre
+const emo = x => tema() ? '' : `${x} `;
+const SVG_TEMA = {
+  hc: '<path d="M5 11C2 9 3.500 4.500 8 4.500h8c4.500 0 6 4.500 3 6.500v8.500H5z" fill="#f0b45a" stroke="#8a5212"/>',
+  verdura: '<path d="M12 21v-7M12 17l4-3" stroke="#2c6b2a"/><path d="M6 14a4 4 0 0 1-.5-7.500A4.500 4.500 0 0 1 12 4a4.500 4.500 0 0 1 6.500 2.500A4 4 0 0 1 18 14z" fill="#58ad45" stroke="#2c6b2a"/>',
+  proteina: '<path d="M9 15L4.500 19.500M3.500 17.500l3 3" stroke="#8a3b1c"/><path d="M9 15c-3-4 0-11 6-11 5 0 7 5 4.500 8.500C17 16 12 17.500 9 15z" fill="#d9713c" stroke="#8a3b1c"/>',
+  casa: '<path d="M4 11l8-7 8 7v9H4zM10 20v-5h4v5" stroke="currentColor"/>',
+};
+const icoTema = (k, emoji) => tema() ? `<svg class="ico-t" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG_TEMA[k]}</svg>` : emoji;
+const ICO_NUT = k => icoTema(k, { hc: '🍞', verdura: '🥦', proteina: '🍗' }[k]);
+
+// Plato dibujado (Mesa puesta). Si el plato tiene foto, ponerFotos la pone en su lugar.
+function imgPlato(p) {
+  const ings = D().plato_ingredientes.filter(x => x.plato_id === p.id).sort((a, b) => b.cantidad - a.cantidad)
+    .map(x => D().ingredientes.find(i => i.id === x.ingrediente_id)?.nombre).filter(Boolean);
+  return `<img class="dib" src="img/platos/${dibujoDe(p, ings)}.svg" alt="" data-foto="${p.id}" loading="lazy">`;
+}
+let ojoFotos = null; // las fotos se piden cuando su plato entra en la pantalla
+async function ponerFotos(el) {
+  if (tema() !== 'mesa') return;
+  const con = await store.conFoto().catch(() => new Set());
+  if (!con.size) return;
+  ojoFotos ||= new IntersectionObserver(vistos => vistos.forEach(async ({ target: img, isIntersecting }) => {
+    if (!isIntersecting) return;
+    ojoFotos.unobserve(img);
+    const f = await store.foto(img.dataset.foto).catch(() => null);
+    if (f) { img.src = f; img.classList.add('foto'); }
+  }), { rootMargin: '200px' });
+  $$('img[data-foto]:not(.foto)', el).forEach(img => { if (con.has(img.dataset.foto)) ojoFotos.observe(img); });
+}
+// Color fijo de cada plato (Colores)
+const colorPlato = id => `var(--d${[...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % 7 + 1})`;
+
 // ------------------------------------------------------------ Router
 const vistas = { preparado: vistaPreparado, ingredientes: vistaIngredientes, importar: vistaImportar, simple: vistaSimple, menu: vistaMenu, platos: vistaPlatos, plato: vistaPlato, lista: vistaLista, ajustes: vistaAjustes, unirse: vistaUnirse };
 
@@ -152,21 +195,33 @@ function render() {
   const v = vistas[ruta] || vistaMenu;
   $$('nav.tabs a').forEach(a => a.classList.toggle('activo', a.dataset.tab === ({ plato: 'platos', preparado: 'platos', simple: 'platos', importar: 'platos', ingredientes: 'platos', unirse: 'ajustes' }[ruta] || ruta)));
   $$('nav.tabs a').forEach(a => { a.querySelector('b').textContent = t(`tab.${a.dataset.tab}`); });
+  document.body.dataset.vista = ruta;
   $('#modo').textContent = store.tipo === 'supabase' ? '☁︎' : '';
   v($('#vista'), arg);
   window.scrollTo(0, 0);
 }
 const enMenu = () => ['', '#menu'].includes(location.hash);
+const indiceHoy = () => (new Date().getDay() + 6) % 7;
+let diaSel = indiceHoy(); // día abierto en los temas Mesa puesta y Colores (-1 = todos cerrados)
 // Deja un día de Menua arriba del todo, justo debajo de la cabecera
 function irADia(i) {
+  if (tema()) {
+    if (diaSel !== i) { diaSel = i; vistaMenu($('#vista')); }
+    // En Mesa puesta solo se ve ese día; en Colores se baja solo si no cabe en la pantalla
+    const d = tema() === 'colores' && $$('#vista .dia')[i];
+    if (d && d.getBoundingClientRect().bottom > $('nav.tabs').getBoundingClientRect().top)
+      scrollTo(0, scrollY + d.getBoundingClientRect().top - $('header.top').offsetHeight);
+    return;
+  }
   const dia = $$('#vista .dia')[i];
   if (dia) scrollTo(0, i ? scrollY + dia.getBoundingClientRect().top - $('header.top').offsetHeight - 12 : 0);
 }
 function irAHoy() {
-  if (enMenu() && semana === lunesHoy()) irADia((new Date().getDay() + 6) % 7);
+  if (enMenu() && semana === lunesHoy()) irADia(indiceHoy());
 }
 // Al entrar y salir de Aldatu se sigue viendo el mismo día
 function renderMismoDia() {
+  if (tema()) { render(); if (diaSel >= 0) irADia(diaSel); return; }
   const borde = $('header.top').getBoundingClientRect().bottom;
   const i = $$('#vista .dia').findIndex(d => d.getBoundingClientRect().bottom > borde + 40);
   const arriba = scrollY < 5;
@@ -187,7 +242,7 @@ function cabeceraSemana(titulo, boton = '') {
     </header>`;
 }
 function enlazarSemana(el) {
-  $$('[data-sem]', el).forEach(b => b.onclick = () => { semana = addDias(semana, 7 * Number(b.dataset.sem)); render(); });
+  $$('[data-sem]', el).forEach(b => b.onclick = () => { semana = addDias(semana, 7 * Number(b.dataset.sem)); diaSel = semana === lunesHoy() ? indiceHoy() : tema() === 'mesa' ? 0 : -1; render(); });
   $$('[data-sem-hoy]', el).forEach(b => b.onclick = () => { semana = lunesHoy(); render(); irAHoy(); });
 }
 
@@ -284,9 +339,10 @@ function verPlato(id, clave = null) {
   const hace = ultimaVez(p.id);
   const { capa, cerrar, quitar } = abrirHoja(`
       <div class="ficha-foto" hidden></div>
+      <div class="ficha-cab">${tema() === 'mesa' ? `<div class="ficha-plato">${imgPlato(p)}</div>` : ''}
       <p class="ficha-tipo">${t('tipo1.' + p.tipo)}${deTemporada(p, D()) ? ` · 🌱 ${t('deTemporada')}` : ''}</p>
       <h2>${esc(p.nombre)} <button class="fav ${p.favorito ? 'si' : ''}" id="ficha-fav" aria-label="${t('favorito')}" aria-pressed="${!!p.favorito}">${p.favorito ? '★' : '☆'}</button></h2>
-      <p class="ficha-nut">🍞 ${Math.round(nut.hc)} g · 🥦 ${Math.round(nut.verdura)} g · 🍗 ${Math.round(nut.proteina)} g <small>${t('porPersona')}</small></p>
+      <p class="ficha-nut">${ICO_NUT('hc')} ${Math.round(nut.hc)} g · ${ICO_NUT('verdura')} ${Math.round(nut.verdura)} g · ${ICO_NUT('proteina')} ${Math.round(nut.proteina)} g <small>${t('porPersona')}</small></p></div>
       ${hace != null ? `<p class="ayuda">${hace === 0 ? t('ultimaEstaSemana') : txtHace(hace)}</p>` : ''}
       <h3>${t('ingredientes')}</h3>
       <div class="escala"><span>${t('paraPersonas')}</span>
@@ -296,10 +352,12 @@ function verPlato(id, clave = null) {
       <div id="ficha-ings">${listaIngs(n)}</div>
       <p class="ayuda">${t('recetaOriginal', { n: num(p.raciones) })}</p>
       ${pasos.length ? `<h3>${t('pasoAPaso')}</h3><ol class="ficha-pasos">${pasos.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
-      <button class="boton primario" id="ficha-cocina">👩‍🍳 ${t('modoCocina')}</button>
-      <button class="boton" id="ficha-compartir" style="margin-top:10px">📤 ${t('compartirReceta')}</button>
+      <button class="boton primario" id="ficha-cocina">${emo('👩‍🍳')}${t('modoCocina')}</button>
+      <button class="boton" id="ficha-compartir" style="margin-top:10px">${emo('📤')}${t('compartirReceta')}</button>
       <a class="boton" href="#plato/${p.id}" id="ficha-editar" style="margin-top:10px">${t('editarPlato')}</a>`, p.nombre,
     () => { if (cambiado && location.hash.split('/')[0] !== '#plato') { const y = scrollY; render(); scrollTo(0, y); } }, true);
+  $('.ficha', capa).style.setProperty('--c', colorPlato(p.id));
+  ponerFotos(capa);
   // Guardar las personas en esa comida del menú (sin tocar la receta ni otros días)
   let espera;
   const guardarPersonas = () => {
@@ -331,7 +389,7 @@ function verPlato(id, clave = null) {
   $('#ficha-editar', capa).onclick = e => { e.preventDefault(); quitar(); history.replaceState(null, '', '#plato/' + p.id); render(); scrollTo(0, 0); };
   $('#ficha-compartir', capa).onclick = () => guardando(() => compartirReceta(p, n));
   store.foto(p.id).then(f => {
-    if (!f) return;
+    if (!f || tema() === 'mesa') return; // en Mesa puesta la foto va dentro del plato
     const div = $('.ficha-foto', capa);
     div.innerHTML = `<img src="${f}" alt="">`;
     div.hidden = false;
@@ -457,6 +515,7 @@ async function modoCocina(p, ings, pasos) {
   const alVolver = () => { if (document.visibilityState === 'visible' && capa.isConnected) pedirBloqueo(); };
   const capa = document.createElement('div');
   capa.className = 'cocina';
+  capa.style.setProperty('--c', colorPlato(p.id));
   capa.innerHTML = `
     <header><button class="icono" id="c-cerrar" aria-label="${t('cerrar')}">✕</button><h2>${esc(p.nombre)}</h2><span id="c-pos"></span></header>
     <div class="c-pagina" id="c-pag"></div>
@@ -514,6 +573,67 @@ const marcaHC = p => (deTemporada(p, D()) ? ` <span class="hc" title="${t('deTem
   + (altoEnHidratos(p, D()) ? ` <span class="hc" title="${t('altoHidratos')}">🍞</span>` : '');
 const racionDe = m => Number(m.racion) || 1;
 
+// Lo que se ve de cada día en los temas Mesa puesta y Colores (al leer y al editar)
+function diasTema(editar) {
+  const mesa = tema() === 'mesa', hoy = iso(new Date());
+  if (mesa && diaSel < 0) diaSel = semana === lunesHoy() ? indiceHoy() : 0;
+  const dias = t('dias').map((nombre, i) => ({ i, nombre, f: addDias(semana, i), corto: t('cortos')[i] }));
+  const resumen = (i, c) => esc(filasComida({ semana, dia: i + 1, comida: c }).filter(m => tipoDe(m) !== 'guarnicion').map(m => platoPorId(m.plato_id).nombre).join(', ')
+    || filasComida({ semana, dia: i + 1, comida: c }).map(m => platoPorId(m.plato_id).nombre).join(', ') || t('libre'));
+  const comidaL = (i, c) => {
+    const filas = filasComida({ semana, dia: i + 1, comida: c });
+    return `<div class="comida-l ${filas.some(m => m.sobras) ? 'sobras' : ''}"><span class="etq">${t(c)}${filas.some(m => m.sobras) ? `<small>${t('sobras')}</small>` : ''}</span>${filas.length ? `<ul>${filas.map(m => {
+      const p = platoPorId(m.plato_id), extra = notaPlato(m), con = `${mesa ? imgPlato(p) : ''}<span class="nom">${esc(p.nombre)}${extra}</span>`;
+      return `<li class="${p.tipo}">${p.tipo === 'guarnicion' || p.preparado ? `<span class="it">${con}</span>`
+        : `<button class="it" data-ver="${p.id}" data-clave="${m.dia}|${m.comida}|${m.orden || 'primero'}">${con}</button>`}</li>`;
+    }).join('')}</ul>` : `<span class="nada">${t('libre')}</span>`}</div>`;
+  };
+  const cuerpo = i => COMIDAS.map(c => editar ? comidaEditar(i, c) : comidaL(i, c)).join('');
+  const lectura = i => editar ? '' : `lectura" data-dia-tarjeta="${i + 1}`;
+  if (mesa) {
+    const d = dias[diaSel];
+    return `
+      <div class="tira" role="group">${dias.map(x => `<button data-dia-sel="${x.i}" aria-pressed="${x.i === diaSel}" aria-label="${x.nombre} ${fecha(x.f).getDate()}" class="${x.f === hoy ? 'hoy' : ''}"><b>${x.corto}</b><span>${fecha(x.f).getDate()}</span></button>`).join('')}</div>
+      <section class="mantel dia"><h2>${d.nombre} ${editar ? '' : checksDia(d.i + 1)}</h2>${cuerpo(d.i)}</section>
+      <section class="todas"><h3>${t('asteOsoa')}</h3>${dias.map(x => `
+        <div class="fila-dia ${x.f === hoy ? 'hoy' : ''} ${lectura(x.i)}"><button data-dia-sel="${x.i}" data-subir aria-pressed="${x.i === diaSel}"><b>${x.corto}</b>
+          <span>${COMIDAS.map(c => `<span class="ln"><small>${t(c)}</small> ${resumen(x.i, c)}</span>`).join('')}</span></button></div>`).join('')}</section>`;
+  }
+  return `<div class="bandas">${dias.map(x => {
+    const ab = x.i === diaSel;
+    return `<section class="dia banda ${x.f === hoy ? 'hoy' : ''} ${ab ? 'abierta' : ''} ${lectura(x.i)}" style="--c: var(--d${x.i + 1})">
+      <button class="banda-cab" data-abrir="${x.i}" aria-expanded="${ab}"><span class="banda-tit"><b>${x.nombre}</b><b>${fecha(x.f).getDate()}</b></span>
+        ${ab ? '' : COMIDAS.map(c => `<span class="ln">${resumen(x.i, c)}</span>`).join('')}</button>
+      ${ab ? `<div class="banda-cuerpo">${cuerpo(x.i)}${editar ? '' : checksDia(x.i + 1)}</div>` : ''}</section>`;
+  }).join('')}</div>`;
+}
+function enlazarDias(el) {
+  $$('[data-dia-sel]', el).forEach(b => b.onclick = () => { diaSel = Number(b.dataset.diaSel); repintarMenu(); if ('subir' in b.dataset) scrollTo(0, 0); });
+  $$('[data-abrir]', el).forEach(b => b.onclick = () => {
+    const i = Number(b.dataset.abrir);
+    if (diaSel === i) { diaSel = -1; repintarMenu(); } else irADia(i);
+  });
+  ponerFotos(el);
+}
+// (½) y (5 pertsona) detrás del nombre del plato
+const notaPlato = m => (racionDe(m) !== 1 ? ` <small class="racion">(${txtRacion(racionDe(m))})</small>` : '')
+  + (Number(m.personas) ? ` <small class="racion">(${t('nPersonas', { n: num(m.personas) })})</small>` : '');
+
+// Comprobación del día: mínimos de hidratos, verdura y proteína (comida + cena)
+function checksDia(dia) {
+  const filas = D().menu.filter(m => m.semana === semana && m.dia === dia && platoPorId(m.plato_id));
+  if (!filas.length) return '';
+  const tot = { hc: 0, verdura: 0, proteina: 0 };
+  for (const m of filas) {
+    const n = nutrientesPorPersona(platoPorId(m.plato_id), D());
+    for (const k in tot) tot[k] += n[k] * racionDe(m);
+  }
+  const ok = k => tot[k] >= cfg.minimos[k];
+  const todo = Object.keys(tot).every(ok);
+  return `<span class="checks ${todo ? 'todo' : ''}" title="${Object.keys(tot).map(k => `${t('nut.' + k)}: ${Math.round(tot[k])} g`).join(' · ')}">
+    ${Object.keys(tot).map(k => `<span class="chk ${ok(k) ? 'ok' : 'no'}">${ICO_NUT(k)}</span>`).join('')}${todo ? '<span class="chk-todo">✓</span>' : ''}</span>`;
+}
+
 function vistaMenuLectura(el) {
   const menu = D().menu.filter(m => m.semana === semana);
   const hoy = iso(new Date());
@@ -524,31 +644,13 @@ function vistaMenuLectura(el) {
       const p = platoDe(m.plato_id);
       if (!p) return '';
       const g = p.tipo === 'guarnicion';
-      const r = racionDe(m) !== 1 ? ` <small class="racion">(${txtRacion(racionDe(m))})</small>` : '';
       const ver = g || p.preparado ? '' : ` <button class="ver" data-ver="${p.id}" data-clave="${m.dia}|${m.comida}|${m.orden || 'primero'}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`;
-      const pers = Number(m.personas) ? ` <small class="racion">(${t('nPersonas', { n: num(m.personas) })})</small>` : '';
       const pos = p.tipo === 'postre';
-      return `<li class="${g ? 'guarnicion' : pos ? 'postre' : ''}">${g ? '<span class="pre">+ </span>' : pos ? `<span class="pre">${t('orden.postre')}: </span>` : ''}${esc(p.nombre)}${r}${pers}${ver}</li>`;
+      return `<li class="${g ? 'guarnicion' : pos ? 'postre' : ''}">${g ? '<span class="pre">+ </span>' : pos ? `<span class="pre">${t('orden.postre')}: </span>` : ''}${esc(p.nombre)}${notaPlato(m)}${ver}</li>`;
     }).join('');
   };
-  // Comprobación del día: mínimos de hidratos, verdura y proteína (comida + cena)
-  const ICONOS = { hc: '🍞', verdura: '🥦', proteina: '🍗' };
-  let hayChecks = false;
-  const checksDia = dia => {
-    const filas = menu.filter(m => m.dia === dia && platoDe(m.plato_id));
-    if (!filas.length) return '';
-    hayChecks = true;
-    const tot = { hc: 0, verdura: 0, proteina: 0 };
-    for (const m of filas) {
-      const n = nutrientesPorPersona(platoDe(m.plato_id), D());
-      for (const k in tot) tot[k] += n[k] * racionDe(m);
-    }
-    const ok = k => tot[k] >= cfg.minimos[k];
-    const todo = Object.keys(tot).every(ok);
-    return `<span class="checks ${todo ? 'todo' : ''}" title="${Object.keys(tot).map(k => `${t('nut.' + k)}: ${Math.round(tot[k])} g`).join(' · ')}">
-      ${Object.keys(ICONOS).map(k => `<span class="chk ${ok(k) ? 'ok' : 'no'}">${ICONOS[k]}</span>`).join('')}${todo ? '<span class="chk-todo">✓</span>' : ''}</span>`;
-  };
-  const dias = t('dias').map((dia, i) => {
+  const hayChecks = menu.some(m => platoDe(m.plato_id));
+  const dias = tema() ? diasTema(false) : t('dias').map((dia, i) => {
     const f = addDias(semana, i);
     return `
       <section class="tarjeta dia lectura ${f === hoy ? 'hoy' : ''}" data-dia-tarjeta="${i + 1}">
@@ -566,10 +668,10 @@ function vistaMenuLectura(el) {
       ${dias}
       ${menu.length ? `<p class="ayuda">↕︎ ${t('arrastrarAyuda')}</p>` : ''}
       ${hayChecks ? `<p class="ayuda">${t('checksAyuda', cfg.minimos)}</p>` : ''}
-      ${menu.some(m => m.sobras) ? `<p class="ayuda">♻️ = ${t('sobrasAyuda')}</p>` : ''}
+      ${menu.some(m => m.sobras) ? `<p class="ayuda">${tema() ? `${t('sobras')}:` : '♻️ ='} ${t('sobrasAyuda')}</p>` : ''}
       <div class="acciones">
-        <a class="boton primario" href="#lista">${t('verLista')}</a>
-        ${menu.length < 21 ? `<button class="boton" id="auto">✨ ${t('menuAuto')}</button>` : ''}
+        <a class="boton primario" href="#lista">${tema() ? t('verLista').replace(/^\S+ /, '') : t('verLista')}</a>
+        ${menu.length < 21 ? `<button class="boton" id="auto">${emo('✨')}${t('menuAuto')}</button>` : ''}
       </div>
     </main>`;
   $('#editar', el).onclick = () => { editandoMenu = true; copiaMenu = D().menu.map(m => ({ ...m })); renderMismoDia(); };
@@ -578,6 +680,7 @@ function vistaMenuLectura(el) {
   const claveDe = b => { if (!b.dataset.clave) return null; const [dia, comida, orden] = b.dataset.clave.split('|'); return { semana, dia: Number(dia), comida, orden }; };
   $$('[data-ver]', el).forEach(b => b.onclick = e => { e.stopPropagation(); verPlato(b.dataset.ver, claveDe(b)); });
   enlazarSemana(el);
+  enlazarDias(el);
   arrastrarDias(el);
 }
 
@@ -718,6 +821,21 @@ function repintarMenu() {
   const y = scrollY; vistaMenu($('#vista')); scrollTo(0, y);
 }
 
+// Una comida al editar: sus platos, ⋯ y el botón de añadir
+function comidaEditar(i, c) {
+  const filas = filasComida({ semana, dia: i + 1, comida: c });
+  const nombre = nombreComida({ dia: i + 1, comida: c });
+  return `
+  <div class="comida" data-dia="${i + 1}" data-comida="${c}">
+    <div class="comida-tit"><span>${t(c)}${filas.some(m => m.sobras) ? `<small>${emo('♻️')}${t('sobras')}</small>` : ''}</span>
+      ${filas.length ? `<button class="mas-op" data-opciones aria-label="${t('masOpciones')} · ${nombre}">⋯</button>` : ''}</div>
+    <div class="platos-m">${filas.map(m => `
+    <button class="plato-m" data-orden="${m.orden}">${tema() === 'mesa' ? imgPlato(platoPorId(m.plato_id)) : ''}<span class="etq">${etiquetaPlato(m, filas)}</span>
+      <span class="nom">${esc(platoPorId(m.plato_id).nombre)}${notaPlato(m)}</span></button>`).join('')}
+    <button class="anadir-plato" data-anadir aria-label="${t('anadirPlato')} · ${nombre}"><i>＋</i> ${t('anadirPlato')}</button></div>
+  </div>`;
+}
+
 function vistaMenu(el) {
   if (!editandoMenu) return vistaMenuLectura(el);
   const menu = D().menu.filter(m => m.semana === semana);
@@ -725,29 +843,17 @@ function vistaMenu(el) {
   el.innerHTML = `
     ${cabeceraSemana(t('tab.menu'), `<span class="botones-cab"><button class="boton-cab gris" id="cancelar">${t('cancelar')}</button><button class="boton-cab primario" id="listo">${t('listo')}</button></span>`)}
     <main>
-      ${t('dias').map((dia, i) => {
+      ${tema() ? diasTema(true) : t('dias').map((dia, i) => {
         const f = addDias(semana, i);
         return `
         <section class="tarjeta dia ${f === hoy ? 'hoy' : ''}">
           <h2>${dia} <small>${fecha(f).getDate()} ${mes(fecha(f))}</small></h2>
-          ${COMIDAS.map(c => {
-            const filas = filasComida({ semana, dia: i + 1, comida: c });
-            const nombre = nombreComida({ dia: i + 1, comida: c });
-            return `
-            <div class="comida" data-dia="${i + 1}" data-comida="${c}">
-              <div class="comida-tit"><span>${t(c)}${filas.some(m => m.sobras) ? `<small>♻️ ${t('sobras')}</small>` : ''}</span>
-                ${filas.length ? `<button class="mas-op" data-opciones aria-label="${t('masOpciones')} · ${nombre}">⋯</button>` : ''}</div>
-              ${filas.map(m => `
-              <button class="plato-m" data-orden="${m.orden}"><span class="etq">${etiquetaPlato(m, filas)}</span>
-                <span class="nom">${esc(platoPorId(m.plato_id).nombre)}${racionDe(m) !== 1 ? ` <small>(${txtRacion(racionDe(m))})</small>` : ''}${Number(m.personas) ? ` <small>(${t('nPersonas', { n: num(m.personas) })})</small>` : ''}</span></button>`).join('')}
-              <button class="anadir-plato" data-anadir aria-label="${t('anadirPlato')} · ${nombre}">＋ ${t('anadirPlato')}</button>
-            </div>`;
-          }).join('')}
+          ${COMIDAS.map(c => comidaEditar(i, c)).join('')}
         </section>`;
       }).join('')}
       <div class="acciones">
-        <a class="boton primario" href="#lista">${t('verLista')}</a>
-        <button class="boton" id="auto">✨ ${t('menuAuto')}</button>
+        <a class="boton primario" href="#lista">${tema() ? t('verLista').replace(/^\S+ /, '') : t('verLista')}</a>
+        <button class="boton" id="auto">${emo('✨')}${t('menuAuto')}</button>
         <button class="boton" id="copiar">${t('copiarSemana')}</button>
         <button class="boton peligro" id="vaciar">${t('vaciarSemana')}</button>
       </div>
@@ -775,6 +881,7 @@ function vistaMenu(el) {
   $('#auto', el).onclick = () => proponerMenu();
   $('#vaciar', el).onclick = () => quitarDelMenu({ semana }, t('semanaVaciada'));
   enlazarSemana(el);
+  enlazarDias(el);
 }
 
 // Quita del menú lo que cumple el filtro (un plato, una comida o la semana) y ofrece deshacerlo
@@ -795,7 +902,7 @@ function opcionesComida(comida) {
   const { capa, cerrar } = abrirHoja(`
     <h2>${nombreComida(comida)}</h2>
     <div class="opciones">
-      <button data-op="sobras">♻️ ${t(sonSobras ? 'quitarSobras' : 'pasarSobras')}</button>
+      <button data-op="sobras">${emo('♻️')}${t(sonSobras ? 'quitarSobras' : 'pasarSobras')}</button>
       <button data-op="vaciar" class="peligro">${t('vaciarComida', { c: t(comida.comida) })}</button>
     </div>`, nombreComida(comida));
   $('[data-op="sobras"]', capa).onclick = () => {
@@ -886,7 +993,7 @@ function buscarPlato(comida, cambiar = null) {
   for (const pi of D().plato_ingredientes) if (nombres.has(pi.ingrediente_id)) ingsDe.set(pi.plato_id, [...(ingsDe.get(pi.plato_id) || []), nombres.get(pi.ingrediente_id)]);
   const fila = (p, sub) => {
     const puesto = filasComida(comida).some(m => m.plato_id === p.id);
-    return `<li><button data-plato="${p.id}" aria-pressed="${puesto}"><span class="txt"><span>${p.preparado ? '🛒 ' : ''}${estrella(p)}${resaltar(p.nombre, q)}${marcaHC(p)}</span>
+    return `<li><button data-plato="${p.id}" aria-pressed="${puesto}">${tema() === 'mesa' ? imgPlato(p) : ''}<span class="txt"><span>${p.preparado ? emo('🛒') : ''}${estrella(p)}${resaltar(p.nombre, q)}${marcaHC(p)}</span>
       <small>${esc(sub)}</small></span><span class="b-marca" aria-hidden="true">${puesto ? '✓' : '＋'}</span></button></li>`;
   };
   const pintar = () => {
@@ -903,6 +1010,7 @@ function buscarPlato(comida, cambiar = null) {
     ];
     grupos = grupos.filter(([, l]) => l.length);
     lista.innerHTML = grupos.map(([g, l]) => `<h3 class="sub">${g}</h3><ul>${l.join('')}</ul>`).join('') || `<p class="vacio">${t('noPlatos')}</p>`;
+    ponerFotos(lista);
     $$('[data-tipo]', capa).forEach(b => { const si = b.dataset.tipo === filtro; b.classList.toggle('activo', si); b.setAttribute('aria-pressed', si); });
     const pie = $('.b-pie', capa), puestos = filasComida(comida).map(m => platoPorId(m.plato_id).nombre);
     if (pie) pie.innerHTML = puestos.length ? `<span>${t('enEstaComida')}</span> ${esc(puestos.join(', '))}` : `<span>${t('comidaVacia')}</span>`;
@@ -1394,7 +1502,7 @@ function vistaPlatos(el) {
     <header class="top"><h1>${t('tab.platos')}</h1></header>
     <main>
       <input type="search" id="buscar" placeholder="${t('buscar')}" autocomplete="off">
-      <div class="chips"><button class="chip" id="solo-fav" aria-pressed="false">⭐ ${t('soloFavoritos')}</button></div>
+      <div class="chips"><button class="chip" id="solo-fav" aria-pressed="false">${emo('⭐')}${t('soloFavoritos')}</button></div>
       <div id="hace-mucho"></div>
       <div class="segmentado pestanas" role="tablist">${TIPOS.map(tp => `
         <button role="tab" data-pestana="${tp}">${t('tab.' + tp)}<span class="n" id="n-${tp}"></span></button>`).join('')}</div>
@@ -1403,10 +1511,10 @@ function vistaPlatos(el) {
         <ul class="lista-platos" id="l-${tp}"></ul>
         ${tp === 'guarnicion' ? `<a class="boton primario" href="#simple/nuevo" style="margin-top:10px">${t('nuevoSimple')}</a>` : ''}
         <a class="boton" href="#plato/nuevo-${tp}" style="margin-top:10px">${t('nuevo.' + tp)}</a>
-        <a class="boton" href="#preparado/nuevo-${tp}">🛒 ${t('nuevoPreparado')}</a>
+        <a class="boton" href="#preparado/nuevo-${tp}">${emo('🛒')}${t('nuevoPreparado')}</a>
       </section>`).join('')}
       <h3 class="sub">${t('recetario')}</h3>
-      <a class="boton" href="#ingredientes">${t('ingTitulo')}</a>
+      <a class="boton" href="#ingredientes">${tema() ? t('ingTitulo').replace(/^\S+ /, '') : t('ingTitulo')}</a>
       <a class="boton" href="#importar" style="margin-top:10px">${t('importarRecetario')}</a>
     </main>`;
   const ingDe = p => D().plato_ingredientes.filter(pi => pi.plato_id === p.id)
@@ -1414,7 +1522,7 @@ function vistaPlatos(el) {
   let soloFav = sessionStorage.getItem('ms.soloFav') === '1';
   const olvidados = platosOlvidados();
   $('#hace-mucho', el).innerHTML = olvidados.length ? `
-    <h3 class="sub">⏳ ${t('haceMucho')}</h3>
+    <h3 class="sub">${emo('⏳')}${t('haceMucho')}</h3>
     <ul class="lista-platos">${olvidados.map(([p, w]) => `<li><a href="#plato/${p.id}">
       <strong>${estrella(p)}${esc(p.nombre)}</strong><small>${txtHace(w)}</small></a>
       <button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button></li>`).join('')}</ul>` : '';
@@ -1422,7 +1530,13 @@ function vistaPlatos(el) {
   const pintar = q => {
     const nq = norm(q);
     const items = platosOrdenados().filter(p => (!soloFav || p.favorito) && (!nq || norm(p.nombre).includes(nq) || ingDe(p).some(i => norm(i.nombre).includes(nq) || norm(nombreEu(i)).includes(nq))));
-    const html = lista => lista.map(p => `<li><a href="#${p.preparado ? 'preparado' : 'plato'}/${p.id}">
+    // En los temas nuevos se toca el plato para ver la receta (se edita desde ella) y la estrella lo hace favorito
+    const htmlTema = lista => lista.map(p => {
+      const con = `${tema() === 'mesa' ? imgPlato(p) : ''}<span class="txt"><strong>${esc(p.nombre)}${marcaHC(p)}</strong><small>${esc(ingDe(p).map(nomIng).join(', ') || t('sinIngredientes'))}</small></span>`;
+      return `<li>${p.tipo === 'guarnicion' || p.preparado ? `<a class="it" href="#${p.preparado ? 'preparado' : 'plato'}/${p.id}">${con}</a>` : `<button class="it" data-ver="${p.id}">${con}</button>`}
+        <button class="fav ${p.favorito ? 'si' : ''}" data-fav="${p.id}" aria-label="${t('favorito')}: ${esc(p.nombre)}" aria-pressed="${!!p.favorito}">${p.favorito ? '★' : '☆'}</button></li>`;
+    }).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
+    const html = tema() ? htmlTema : lista => lista.map(p => `<li><a href="#${p.preparado ? 'preparado' : 'plato'}/${p.id}">
         <strong>${p.preparado ? '🛒 ' : ''}${estrella(p)}${esc(p.nombre)}${marcaHC(p)}</strong>
         <small>${esc(ingDe(p).map(nomIng).join(', ') || t('sinIngredientes'))}</small>
       </a>${p.tipo === 'guarnicion' || p.preparado ? '' : `<button class="ver" data-ver="${p.id}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`}</li>`).join('') || `<li class="vacio">${t('noPlatos')}</li>`;
@@ -1432,6 +1546,12 @@ function vistaPlatos(el) {
       $(`#n-${tp}`, el).textContent = nq || soloFav ? ` ${l.length}` : '';
     }
     $$('.panel [data-ver]', el).forEach(b => b.onclick = () => verPlato(b.dataset.ver));
+    $$('[data-fav]', el).forEach(b => b.onclick = () => guardando(async () => {
+      const p = platoPorId(b.dataset.fav);
+      await store.update('platos', p.id, { favorito: !p.favorito });
+      b.classList.toggle('si', !!p.favorito); b.textContent = p.favorito ? '★' : '☆'; b.setAttribute('aria-pressed', !!p.favorito);
+    }));
+    ponerFotos(el);
   };
   // Pestañas: primeros, segundos, guarniciones y postres
   const pestana = tp => {
@@ -1735,7 +1855,7 @@ function vistaLista(el) {
       ${cantidad ? `<span class="cant">${cantidad}</span>` : ''}
     </li>`;
   const itemIng = e => item(e.ing.id, nomIng(e.ing), fmtCantidad(e.cantidad, e.ing.unidad), [...e.platos].join(', '))
-    .replace('</li>', `<button class="icono a-despensa" data-despensa="${e.ing.id}" aria-label="${t('aDespensa')}" title="${t('aDespensa')}">🏠</button></li>`);
+    .replace('</li>', `<button class="icono a-despensa" data-despensa="${e.ing.id}" aria-label="${t('aDespensa')}" title="${t('aDespensa')}">${icoTema('casa', '🏠')}</button></li>`);
   const itemExtra = x => item(x.id, x.texto, '', '').replace('</li>', `<button class="icono quitar" data-quitar="${x.id}" aria-label="${t('quitar')}">✕</button></li>`);
   // Lo ya cogido va junto al final de la lista
   const porCoger = grupos.map(([s, items]) => [s, items.filter(e => !marcados.has(e.ing.id))]).filter(([, items]) => items.length);
@@ -1758,7 +1878,7 @@ function vistaLista(el) {
         </section>`).join('')}
       ${grupos.despensa.length ? `
         <details class="grupo despensa">
-          <summary>🏠 ${t('enDespensa', { n: grupos.despensa.length })}</summary>
+          <summary>${emo('🏠')}${t('enDespensa', { n: grupos.despensa.length })}</summary>
           <p class="ayuda">${t('despensaAyuda')}</p>
           <ul class="tarjeta">${grupos.despensa.map(e => `<li class="item desp">
             <span class="txt"><span class="nom">${esc(nomIng(e.ing))}</span><small>${fmtCantidad(e.cantidad, e.ing.unidad)}</small></span>
@@ -1899,6 +2019,13 @@ function vistaAjustes(el) {
   el.innerHTML = `
     <header class="top"><h1>${t('tab.ajustes')}</h1></header>
     <main>
+      <h3 class="sub">${t('aspecto')}</h3>
+      <section class="tarjeta">
+        <div class="temas" role="radiogroup" aria-label="${t('aspecto')}">${TEMAS.map(x => `
+          <button role="radio" aria-checked="${x === tema()}" data-poner-tema="${x}"><span class="mini mini-${x || 'clasico'}" aria-hidden="true"><i></i><i></i><i></i></span>${t('tema.' + (x || 'clasico'))}</button>`).join('')}</div>
+        <p class="ayuda">${t('aspectoAyuda')}</p>
+      </section>
+
       <h3 class="sub">${t('cuenta')}</h3>
       <section class="tarjeta">
         ${conectado
@@ -1933,7 +2060,7 @@ function vistaAjustes(el) {
 
       <h3 class="sub">${t('minimosTitulo')}</h3>
       <section class="tarjeta">
-        ${[['hc', '🍞'], ['verdura', '🥦'], ['proteina', '🍗']].map(([k, ic]) => `
+        ${['hc', 'verdura', 'proteina'].map(k => [k, ICO_NUT(k)]).map(([k, ic]) => `
         <label class="fila"><span class="etq">${ic} ${t('nut.' + k)}</span>
           <span class="con-sufijo"><input data-minimo="${k}" type="number" min="0" step="5" inputmode="numeric" value="${cfg.minimos[k]}"> g</span></label>`).join('')}
         <p class="ayuda">${t('minimosAyuda')}</p>
@@ -1963,6 +2090,7 @@ function vistaAjustes(el) {
     guardarCfg();
   });
   $('#minimos-def', el).onclick = () => { cfg.minimos = { ...MINIMOS_DIA }; guardarCfg(); render(); };
+  $$('[data-poner-tema]', el).forEach(b => b.onclick = () => { aplicarTema(b.dataset.ponerTema); render(); $('[aria-checked="true"]', el).focus({ preventScroll: true }); });
   $('#idioma', el).onchange = e => { setIdioma(e.target.value); render(); };
 
   if (conectado) {

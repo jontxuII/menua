@@ -1,13 +1,26 @@
 // Guarda la app en caché para que abra rápido y funcione sin conexión.
 // Sube VERSION cada vez que publiques cambios.
-const VERSION = 'v44';
+const VERSION = 'v45';
 const ARCHIVOS = [
-  './', 'index.html', 'manifest.json', 'css/styles.css', 'js/app.js', 'js/store.js', 'js/config.js', 'js/i18n.js', 'js/nutricion.js', 'js/ingredientes-base.js', 'js/temporada.js',
+  './', 'index.html', 'manifest.json', 'css/styles.css', 'js/app.js', 'js/store.js', 'js/config.js', 'js/i18n.js', 'js/nutricion.js', 'js/ingredientes-base.js', 'js/temporada.js', 'js/dibujos.js', 'css/temas.css',
   'icons/apple-180.png', 'icons/icono-192.png', 'icons/icono-512.png', 'icons/icono-maskable-512.png',
+];
+// Letras y dibujos de los temas
+const TEMAS = [
+  'fonts/fredoka.woff2', 'fonts/grandstander.woff2', 'fonts/nunito.woff2',
+  'img/platos/agridulce.svg', 'img/platos/albondigas.svg', 'img/platos/alubias.svg', 'img/platos/arroz-blanco.svg', 'img/platos/arroz.svg',
+  'img/platos/berenjena.svg', 'img/platos/bizcocho.svg', 'img/platos/bocadillo.svg', 'img/platos/carbonara.svg', 'img/platos/costilla.svg',
+  'img/platos/crema-naranja.svg', 'img/platos/crema.svg', 'img/platos/croquetas.svg', 'img/platos/empanada.svg', 'img/platos/ensalada.svg',
+  'img/platos/filete.svg', 'img/platos/flan.svg', 'img/platos/fruta.svg', 'img/platos/galletas.svg', 'img/platos/gambas.svg',
+  'img/platos/garbanzos.svg', 'img/platos/generico-primero.svg', 'img/platos/hamburguesa.svg', 'img/platos/helado.svg', 'img/platos/huevos.svg',
+  'img/platos/lasana.svg', 'img/platos/lentejas.svg', 'img/platos/macarrones.svg', 'img/platos/magdalenas.svg', 'img/platos/merluza.svg',
+  'img/platos/patatas.svg', 'img/platos/pizza.svg', 'img/platos/pollo.svg', 'img/platos/riojana.svg', 'img/platos/salmon.svg',
+  'img/platos/salmorejo.svg', 'img/platos/sopa.svg', 'img/platos/tarta.svg', 'img/platos/tofu.svg', 'img/platos/tortilla.svg',
+  'img/platos/tortitas.svg', 'img/platos/trigueros.svg', 'img/platos/verduras.svg', 'img/platos/yogur.svg',
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll([...ARCHIVOS, ...TEMAS])).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

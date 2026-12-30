@@ -383,3 +383,21 @@ nav.tabs a.activo span { filter: none; opacity: 1; }
 .b-pie { flex: none; margin: 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--tarjeta); border-top: 0.5px solid var(--linea); font-size: 15px; max-height: 88px; overflow: auto; }
 .b-pie span { color: var(--suave); }
 .teclado .b-pie { padding-bottom: 10px; }
+
+.ayuda { overflow-wrap: anywhere; }
+/* ---------- Aspecto (Ezarpenak) y piezas que solo usan los otros temas (css/temas.css) */
+.ico-tab { display: none; }
+.anadir-plato i { font-style: normal; }
+.temas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 2px 0 10px; }
+.temas button { font: inherit; font-size: 15px; color: inherit; background: none; border: 2px solid var(--linea); border-radius: 14px; padding: 8px 6px 9px; cursor: pointer; }
+.temas button[aria-checked="true"] { border-color: var(--verde); font-weight: 600; }
+.temas .mini { display: flex; flex-direction: column; justify-content: center; gap: 5px; height: 84px; border-radius: 8px; overflow: hidden; margin-bottom: 7px; background: #f2f2f7; padding: 0 8px; }
+.temas .mini i { display: block; height: 18px; border-radius: 4px; background: #fff; box-shadow: inset 3px 0 0 #2f9e44; }
+.temas .mini-mesa { flex-direction: row; align-items: center; gap: 4px; padding: 0; background: repeating-linear-gradient(90deg, rgba(214,44,36,.6) 0 9px, transparent 9px 18px), repeating-linear-gradient(rgba(214,44,36,.6) 0 9px, transparent 9px 18px) #fff; }
+.temas .mini-mesa i { width: 40px; height: 40px; border-radius: 50%; box-shadow: inset 0 0 0 7px #fff, 0 2px 3px rgba(0,0,0,.3); background: #e8772b; }
+.temas .mini-mesa i:nth-child(2) { background: #93b552; }
+.temas .mini-mesa i:nth-child(3) { display: none; }
+.temas .mini-colores { gap: 0; padding: 0; background: #ff8fb0; }
+.temas .mini-colores i { flex: 1; height: auto; border-radius: 0; box-shadow: none; background: #ffd02e; }
+.temas .mini-colores i:nth-child(2) { flex: 2; background: #ff8fb0; }
+.temas .mini-colores i:nth-child(3) { background: #8cc0ff; }
