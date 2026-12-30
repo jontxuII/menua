@@ -469,7 +469,6 @@ async function modoCocina(p, ings, pasos) {
 // ------------------------------------------------------------ Vista: Menú
 // Platos fijos de cada comida: la comida lleva 1º y 2º; la cena, un plato.
 // Además, cada comida admite hasta 5 guarniciones (osagarriak), cada una con su ración.
-const FIJOS_DE = { comida: ['primero', 'segundo'], cena: ['primero'] };
 const HUECOS_GUARN = ['guarnicion', 'guarnicion2', 'guarnicion3', 'guarnicion4', 'guarnicion5'];
 const esGuarn = o => String(o || '').startsWith('guarnicion');
 const RACIONES = [0.5, 1, 1.5];
@@ -496,17 +495,15 @@ function vistaMenuLectura(el) {
   const hoy = iso(new Date());
   const platoDe = id => D().platos.find(p => p.id === id);
   const lineas = (dia, c) => {
-    const filas = menu.filter(x => x.dia === dia && x.comida === c);
-    const orden = [...FIJOS_DE[c], ...HUECOS_GUARN, 'postre'];
-    filas.sort((a, b) => orden.indexOf(a.orden || 'primero') - orden.indexOf(b.orden || 'primero'));
+    const filas = filasComida({ semana, dia, comida: c });
     return filas.map(m => {
       const p = platoDe(m.plato_id);
       if (!p) return '';
-      const g = esGuarn(m.orden);
+      const g = p.tipo === 'guarnicion';
       const r = racionDe(m) !== 1 ? ` <small class="racion">(${txtRacion(racionDe(m))})</small>` : '';
       const ver = g || p.preparado ? '' : ` <button class="ver" data-ver="${p.id}" data-clave="${m.dia}|${m.comida}|${m.orden || 'primero'}" aria-label="${t('verPlato')}">${ICONO_VER}</button>`;
       const pers = Number(m.personas) ? ` <small class="racion">(${t('nPersonas', { n: num(m.personas) })})</small>` : '';
-      const pos = m.orden === 'postre';
+      const pos = p.tipo === 'postre';
       return `<li class="${g ? 'guarnicion' : pos ? 'postre' : ''}">${g ? '<span class="pre">+ </span>' : pos ? `<span class="pre">${t('orden.postre')}: </span>` : ''}${esc(p.nombre)}${r}${pers}${ver}</li>`;
     }).join('');
   };
@@ -652,18 +649,24 @@ function arrastrarDias(el) {
 
 // ---- Edición del menú: por comida, sus platos y un solo botón para añadir de cualquier tipo
 const platoPorId = id => D().platos.find(p => p.id === id);
-const etiquetaHueco = (c, o) => esGuarn(o) ? t('orden.guarnicion') : t(c === 'cena' && o === 'primero' ? 'orden.unico' : `orden.${o}`);
+const tipoDe = m => platoPorId(m.plato_id)?.tipo;
+const esPrincipal = m => tipoDe(m) === 'primero' || tipoDe(m) === 'segundo';
+// Cada plato se nombra por su tipo, aunque haya dos iguales. Si es el único principal de la comida,
+// es «plato único» (en la cena, «plato»); las guarniciones y el postre no cuentan para eso.
+const etiquetaPlato = (m, filas) => t(esPrincipal(m) && filas.filter(esPrincipal).length === 1
+  ? (m.comida === 'cena' ? 'orden.plato' : 'orden.unico') : `orden.${tipoDe(m)}`);
 const filasComida = comida => D().menu.filter(m => store._match(m, comida) && platoPorId(m.plato_id))
-  .sort((a, b) => ORDEN_HUECOS.indexOf(a.orden) - ORDEN_HUECOS.indexOf(b.orden));
+  .sort((a, b) => TIPOS.indexOf(tipoDe(a)) - TIPOS.indexOf(tipoDe(b)) || ORDEN_HUECOS.indexOf(a.orden) - ORDEN_HUECOS.indexOf(b.orden));
 const nombreComida = c => `${t('dias')[c.dia - 1]} · ${t(c.comida)}`;
 // La ración (½, 1, 1½) se elige en guarniciones y platos preparados
-const conRacion = m => esGuarn(m.orden) || !!platoPorId(m.plato_id)?.preparado;
+const conRacion = m => tipoDe(m) === 'guarnicion' || racionDe(m) !== 1 || !!platoPorId(m.plato_id)?.preparado;
 
 // Los cambios del menú se guardan de uno en uno y en orden, aunque se toque muy rápido
 let colaMenu = Promise.resolve();
 const cambiarMenu = fn => (colaMenu = colaMenu.then(() => guardando(fn)));
 
-// Hueco donde entra un plato según su tipo. Si el suyo está ocupado, va como guarnición.
+// Hueco (columna orden) donde se guarda un plato según su tipo. Si el suyo está ocupado se guarda en uno
+// de los de guarnición, pero se sigue mostrando con su tipo.
 // El postre es uno por comida: el nuevo sustituye al anterior. null = no cabe.
 function huecoPara(p, comida, filas) {
   if (p.tipo === 'postre') return 'postre';
@@ -679,7 +682,7 @@ async function ponerPlato(comida, p, cambiar = null) {
   if (!orden) { toast(t('comidaLlena')); return false; }
   const fila = { ...comida, orden, plato_id: p.id };
   if (cambiar?.personas) fila.personas = cambiar.personas;
-  if (cambiar && conRacion(fila) && racionDe(cambiar) !== 1) fila.racion = racionDe(cambiar);
+  if (cambiar && racionDe(cambiar) !== 1 && conRacion(fila)) fila.racion = racionDe(cambiar);
   if (filasComida(comida).some(m => m.sobras)) fila.sobras = true;
   await store.reemplazar('menu', { ...comida, orden }, [fila]);
   if (cambiar && cambiar.orden !== orden) await store.remove('menu', { ...comida, orden: cambiar.orden });
@@ -711,7 +714,7 @@ function vistaMenu(el) {
               <div class="comida-tit"><span>${t(c)}${filas.some(m => m.sobras) ? `<small>♻️ ${t('sobras')}</small>` : ''}</span>
                 ${filas.length ? `<button class="mas-op" data-opciones aria-label="${t('masOpciones')} · ${nombre}">⋯</button>` : ''}</div>
               ${filas.map(m => `
-              <button class="plato-m" data-orden="${m.orden}"><span class="etq">${etiquetaHueco(c, m.orden)}</span>
+              <button class="plato-m" data-orden="${m.orden}"><span class="etq">${etiquetaPlato(m, filas)}</span>
                 <span class="nom">${esc(platoPorId(m.plato_id).nombre)}${racionDe(m) !== 1 ? ` <small>(${txtRacion(racionDe(m))})</small>` : ''}${Number(m.personas) ? ` <small>(${t('nPersonas', { n: num(m.personas) })})</small>` : ''}</span></button>`).join('')}
               <button class="anadir-plato" data-anadir aria-label="${t('anadirPlato')} · ${nombre}">＋ ${t('anadirPlato')}</button>
             </div>`;
@@ -787,7 +790,7 @@ function opcionesPlatoMenu(clave) {
   const m = fila(), p = m && platoPorId(m.plato_id);
   if (!p) return;
   const { capa, cerrar } = abrirHoja(`
-    <p class="ficha-tipo">${nombreComida(comida)} · ${etiquetaHueco(comida.comida, orden)}</p>
+    <p class="ficha-tipo">${nombreComida(comida)} · ${etiquetaPlato(m, filasComida(comida))}</p>
     <h2>${esc(p.nombre)}</h2>
     ${conRacion(m) ? `<div class="op-racion"><span>${t('racion')}</span>${RACIONES.map(r =>
       `<button data-racion="${r}" aria-pressed="${r === racionDe(m)}">${txtRacion(r)}</button>`).join('')}</div>` : ''}
@@ -960,7 +963,7 @@ function elegirSemanaACopiar() {
     <p class="ayuda">${t('copiarAyuda', { s: fmtSemana(semana) })}</p>
     <ul class="lista-semanas">${semanas.map(x => {
       const filas = D().menu.filter(m => m.semana === x);
-      const nombres = [...new Set(filas.filter(m => !esGuarn(m.orden)).map(m => D().platos.find(p => p.id === m.plato_id)?.nombre).filter(Boolean))];
+      const nombres = [...new Set(filas.filter(m => tipoDe(m) !== 'guarnicion').map(m => D().platos.find(p => p.id === m.plato_id)?.nombre).filter(Boolean))];
       return `<li><button data-copiar="${x}"><strong>${fmtSemana(x)}</strong>
         <small>${esc(nombres.slice(0, 4).join(', '))}${nombres.length > 4 ? '…' : ''}</small></button></li>`;
     }).join('')}</ul>`, t('copiarTitulo'));
@@ -1025,7 +1028,7 @@ function elegirPlatos(sem) {
     for (const [comida, orden, tipos] of huecos) {
       const deLaComida = menu.filter(m => m.dia === dia && m.comida === comida);
       if (deLaComida.some(m => m.sobras)) continue;
-      if (deLaComida.some(m => m.orden === orden)) continue;
+      if (deLaComida.some(m => m.orden === orden || (comida === 'comida' && tipoDe(m) === orden))) continue;
       const p = elegir(tipos, dia);
       if (!p) continue;
       nuevas.push({ semana: sem, dia, comida, orden, plato_id: p.id });
