@@ -74,6 +74,7 @@ export class LocalStore extends BaseStore {
     if (foto) f[platoId] = foto; else delete f[platoId];
     localStorage.setItem('ms.fotos', JSON.stringify(f));
   }
+  async conFoto() { return new Set(Object.keys(this._fotos())); }
   // En el dispositivo no hay nada que traer de fuera
   async refrescarSemana() { return false; }
   async replaceAll(data) { this.data = { ...vacio(), ...data }; this._normalizar(); this._save(); }
@@ -224,6 +225,11 @@ export class SupabaseStore extends BaseStore {
     if (t === 'platos' && f.id) { this._del('plato_ingredientes', { plato_id: f.id }); this._del('menu', { plato_id: f.id }); }
     if (t === 'ingredientes' && f.id) this._del('plato_ingredientes', { ingrediente_id: f.id });
   }
+  // Ids de los platos que tienen foto (se pregunta una vez; después lo mantiene ponerFoto)
+  conFoto() {
+    return this._conFoto ||= this._req('GET', 'platos_fotos?select=plato_id').then(l => new Set(l.map(x => x.plato_id)))
+      .catch(() => { this._conFoto = null; return new Set(); });
+  }
   // Fotos: se piden al abrir un plato y se guardan en memoria
   async foto(platoId) {
     this.cacheFotos ||= new Map();
@@ -238,6 +244,7 @@ export class SupabaseStore extends BaseStore {
     await this._req('DELETE', `platos_fotos?plato_id=eq.${platoId}`);
     if (foto) await this._req('POST', 'platos_fotos', { plato_id: platoId, foto });
     this.cacheFotos.set(platoId, foto);
+    if (this._conFoto) { const s = await this._conFoto; if (foto) s.add(platoId); else s.delete(platoId); }
   }
   // Trae de nuevo el menú, lo añadido a mano y lo marcado de una semana (lo que puede
   // cambiar otra persona de la casa mientras se hace la compra). Devuelve si ha cambiado algo.
