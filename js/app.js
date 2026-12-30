@@ -177,6 +177,9 @@ function ultimaVez(platoId, hasta = lunesHoy()) {
   const ult = sems.sort().at(-1);
   return Math.round((fecha(hasta) - fecha(ult)) / (7 * 864e5));
 }
+// "Hace mucho que no lo hacemos": platos que ya se han hecho y llevan 4 semanas o más sin salir
+const platosOlvidados = () => D().platos.filter(p => p.tipo !== 'guarnicion').map(p => [p, ultimaVez(p.id)])
+  .filter(([, w]) => w != null && w >= 4).sort((a, b) => (b[0].favorito - a[0].favorito) || b[1] - a[1]).slice(0, 6);
 const txtHace = n => n === 1 ? t('ultimaHace1') : t('ultimaHace', { n });
 const estrella = p => p.favorito ? '⭐ ' : '';
 
@@ -237,8 +240,6 @@ function reducirFoto(file, max = 900) {
 const ICONO_VER = `<svg class="ico-ver" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
   stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></svg>`;
-const ICONO_PAPELERA = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"
-  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>`;
 // clave: { semana, dia, comida, orden } del menú si se abre desde un plato del menú.
 // Entonces el número de personas que se elija se guarda para esa comida (invitados…).
 function verPlato(id, clave = null) {
@@ -469,13 +470,12 @@ async function modoCocina(p, ings, pasos) {
 // Platos fijos de cada comida: la comida lleva 1º y 2º; la cena, un plato.
 // Además, cada comida admite hasta 5 guarniciones (osagarriak), cada una con su ración.
 const FIJOS_DE = { comida: ['primero', 'segundo'], cena: ['primero'] };
-const MAX_GUARN = 5;
 const HUECOS_GUARN = ['guarnicion', 'guarnicion2', 'guarnicion3', 'guarnicion4', 'guarnicion5'];
 const esGuarn = o => String(o || '').startsWith('guarnicion');
 const RACIONES = [0.5, 1, 1.5];
 const txtRacion = r => ({ 0.5: '½', 1: '1', 1.5: '1½' }[r] || num(r));
 
-// Tipos de plato que se ofrecen en cada hueco del menú, en este orden
+// Tipos de plato que valen en cada hueco del menú
 const TIPOS_HUECO = {
   'comida.primero': ['primero'],
   'comida.segundo': ['segundo'],
@@ -484,15 +484,7 @@ const TIPOS_HUECO = {
   'comida.postre': ['postre'],
   'cena.postre': ['postre'],
 };
-function opcionesPlatos(tipos) {
-  const todos = platosOrdenados();
-  return tipos.map(tp => {
-    const lista = todos.filter(p => p.tipo === tp);
-    if (!lista.length) return '';
-    const ops = lista.map(p => `<option value="${p.id}">${p.preparado ? '🛒 ' : ''}${estrella(p)}${deTemporada(p, D()) ? '🌱 ' : ''}${altoEnHidratos(p, D()) ? '🍞 ' : ''}${esc(p.nombre)}</option>`).join('');
-    return tipos.length > 1 ? `<optgroup label="${t('tipos.' + tp)}">${ops}</optgroup>` : ops;
-  }).join('');
-}
+const ORDEN_HUECOS = ['primero', 'segundo', ...HUECOS_GUARN, 'postre'];
 
 const marcaTemporada = p => deTemporada(p, D()) ? ` <span class="hc" title="${t('deTemporada')}">🌱</span>` : '';
 const marcaHC = p => (deTemporada(p, D()) ? ` <span class="hc" title="${t('deTemporada')}">🌱</span>` : '')
@@ -658,23 +650,51 @@ function arrastrarDias(el) {
   });
 }
 
+// ---- Edición del menú: por comida, sus platos y un solo botón para añadir de cualquier tipo
+const platoPorId = id => D().platos.find(p => p.id === id);
+const etiquetaHueco = (c, o) => esGuarn(o) ? t('orden.guarnicion') : t(c === 'cena' && o === 'primero' ? 'orden.unico' : `orden.${o}`);
+const filasComida = comida => D().menu.filter(m => store._match(m, comida) && platoPorId(m.plato_id))
+  .sort((a, b) => ORDEN_HUECOS.indexOf(a.orden) - ORDEN_HUECOS.indexOf(b.orden));
+const nombreComida = c => `${t('dias')[c.dia - 1]} · ${t(c.comida)}`;
+// La ración (½, 1, 1½) se elige en guarniciones y platos preparados
+const conRacion = m => esGuarn(m.orden) || !!platoPorId(m.plato_id)?.preparado;
+
+// Los cambios del menú se guardan de uno en uno y en orden, aunque se toque muy rápido
+let colaMenu = Promise.resolve();
+const cambiarMenu = fn => (colaMenu = colaMenu.then(() => guardando(fn)));
+
+// Hueco donde entra un plato según su tipo. Si el suyo está ocupado, va como guarnición.
+// El postre es uno por comida: el nuevo sustituye al anterior. null = no cabe.
+function huecoPara(p, comida, filas) {
+  if (p.tipo === 'postre') return 'postre';
+  const suyo = p.tipo === 'guarnicion' ? null : comida === 'cena' ? 'primero' : p.tipo;
+  const libre = o => !filas.some(m => m.orden === o);
+  return suyo && libre(suyo) ? suyo : HUECOS_GUARN.find(libre) || null;
+}
+async function ponerPlato(comida, p, cambiar = null) {
+  const filas = filasComida(comida).filter(m => m.orden !== cambiar?.orden);
+  // Al cambiar un plato por otro se respeta su hueco si el nuevo también vale ahí
+  const tipos = cambiar && TIPOS_HUECO[esGuarn(cambiar.orden) ? 'guarnicion' : `${comida.comida}.${cambiar.orden}`];
+  const orden = tipos?.includes(p.tipo) ? cambiar.orden : huecoPara(p, comida.comida, filas);
+  if (!orden) { toast(t('comidaLlena')); return false; }
+  const fila = { ...comida, orden, plato_id: p.id };
+  if (cambiar?.personas) fila.personas = cambiar.personas;
+  if (cambiar && conRacion(fila) && racionDe(cambiar) !== 1) fila.racion = racionDe(cambiar);
+  if (filasComida(comida).some(m => m.sobras)) fila.sobras = true;
+  await store.reemplazar('menu', { ...comida, orden }, [fila]);
+  if (cambiar && cambiar.orden !== orden) await store.remove('menu', { ...comida, orden: cambiar.orden });
+  return true;
+}
+// Vuelve a pintar el menú sin mover la página ni cerrar lo que esté abierto encima
+function repintarMenu() {
+  if (!['', '#menu'].includes(location.hash)) return;
+  const y = scrollY; vistaMenu($('#vista')); scrollTo(0, y);
+}
+
 function vistaMenu(el) {
   if (!editandoMenu) return vistaMenuLectura(el);
   const menu = D().menu.filter(m => m.semana === semana);
-  const ops = {};
-  for (const [k, tipos] of Object.entries(TIPOS_HUECO)) ops[k] = opcionesPlatos(tipos);
   const hoy = iso(new Date());
-  const etiqueta = (c, o) => t(c === 'cena' && o === 'primero' ? 'orden.unico' : `orden.${o}`);
-  const filaGuarn = (dia, c, o, platoId = '', racion = 1) => `
-    <div class="fila guarn" data-fila="${o}">
-      <span class="etq">${t('orden.guarnicion')}</span>
-      <select data-dia="${dia}" data-comida="${c}" data-orden="${o}" aria-label="${t(c)} · ${t('orden.guarnicion')}">
-        <option value="">—</option>${ops.guarnicion}
-      </select>
-      <select class="racion" aria-label="${t('racion')}">${RACIONES.map(r => `<option value="${r}" ${r === racion ? 'selected' : ''}>${txtRacion(r)}</option>`).join('')}</select>
-      <button class="icono quitar" data-quitar-fila aria-label="${t('quitar')}">✕</button>
-    </div>`;
-
   el.innerHTML = `
     ${cabeceraSemana(t('tab.menu'), `<span class="botones-cab"><button class="boton-cab gris" id="cancelar">${t('cancelar')}</button><button class="boton-cab primario" id="listo">${t('listo')}</button></span>`)}
     <main>
@@ -684,38 +704,16 @@ function vistaMenu(el) {
         <section class="tarjeta dia ${f === hoy ? 'hoy' : ''}">
           <h2>${dia} <small>${fecha(f).getDate()} ${mes(fecha(f))}</small></h2>
           ${COMIDAS.map(c => {
-            const guarns = menu.filter(m => m.dia === i + 1 && m.comida === c && esGuarn(m.orden))
-              .sort((a, b) => HUECOS_GUARN.indexOf(a.orden) - HUECOS_GUARN.indexOf(b.orden));
+            const filas = filasComida({ semana, dia: i + 1, comida: c });
+            const nombre = nombreComida({ dia: i + 1, comida: c });
             return `
-            <div class="comida ${menu.some(m => m.dia === i + 1 && m.comida === c && m.sobras) ? 'sobras' : ''}" data-dia="${i + 1}" data-comida="${c}">
-              <div class="comida-tit"><span>${t(c)}<button class="vaciar-comida" data-vaciar-comida aria-label="${t('vaciarComida', { c: t(c) })}" title="${t('vaciarComida', { c: t(c) })}" ${menu.some(m => m.dia === i + 1 && m.comida === c) ? '' : 'hidden'}>${ICONO_PAPELERA}</button></span>
-                <span class="mases">
-                  <button class="mas sobras-btn ${menu.some(m => m.dia === i + 1 && m.comida === c && m.sobras) ? 'activo' : ''}" data-sobras aria-pressed="${menu.some(m => m.dia === i + 1 && m.comida === c && m.sobras)}">♻️ ${t('sobras')}</button>
-                  ${c === 'comida' ? `<button class="mas" data-mas="segundo">＋ ${t('mas.segundo')}</button>` : ''}
-                  <button class="mas" data-mas-guarn ${guarns.length >= MAX_GUARN ? 'hidden' : ''}>＋ ${t('mas.guarnicion')}</button>
-                  <button class="mas" data-mas="postre">＋ ${t('mas.postre')}</button>
-                </span>
-              </div>
-              ${FIJOS_DE[c].map(o => `
-              <div class="fila ${o === 'primero' ? '' : 'extra'}" data-fila="${o}">
-                <span class="etq">${etiqueta(c, o)}</span>
-                <select data-dia="${i + 1}" data-comida="${c}" data-orden="${o}" aria-label="${t(c)} · ${etiqueta(c, o)}">
-                  <option value="">—</option>${ops[`${c}.${o}`]}
-                </select>
-                <select class="racion" aria-label="${t('racion')}" hidden>${RACIONES.map(r => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${txtRacion(r)}</option>`).join('')}</select>
-                <button class="ver" data-ver-sel aria-label="${t('verPlato')}" hidden>${ICONO_VER}</button>
-                ${o === 'primero' ? '' : `<button class="icono quitar" data-quitar-fila aria-label="${t('quitar')}">✕</button>`}
-              </div>`).join('')}
-              <div class="guarns">${guarns.map(m => filaGuarn(i + 1, c, m.orden, m.plato_id, racionDe(m))).join('')}</div>
-              <div class="fila extra" data-fila="postre">
-                <span class="etq">${t('orden.postre')}</span>
-                <select data-dia="${i + 1}" data-comida="${c}" data-orden="postre" aria-label="${t(c)} · ${t('orden.postre')}">
-                  <option value="">—</option>${ops[`${c}.postre`]}
-                </select>
-                <select class="racion" aria-label="${t('racion')}" hidden>${RACIONES.map(r => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${txtRacion(r)}</option>`).join('')}</select>
-                <button class="ver" data-ver-sel aria-label="${t('verPlato')}" hidden>${ICONO_VER}</button>
-                <button class="icono quitar" data-quitar-fila aria-label="${t('quitar')}">✕</button>
-              </div>
+            <div class="comida" data-dia="${i + 1}" data-comida="${c}">
+              <div class="comida-tit"><span>${t(c)}${filas.some(m => m.sobras) ? `<small>♻️ ${t('sobras')}</small>` : ''}</span>
+                ${filas.length ? `<button class="mas-op" data-opciones aria-label="${t('masOpciones')} · ${nombre}">⋯</button>` : ''}</div>
+              ${filas.map(m => `
+              <button class="plato-m" data-orden="${m.orden}"><span class="etq">${etiquetaHueco(c, m.orden)}</span>
+                <span class="nom">${esc(platoPorId(m.plato_id).nombre)}${racionDe(m) !== 1 ? ` <small>(${txtRacion(racionDe(m))})</small>` : ''}${Number(m.personas) ? ` <small>(${t('nPersonas', { n: num(m.personas) })})</small>` : ''}</span></button>`).join('')}
+              <button class="anadir-plato" data-anadir aria-label="${t('anadirPlato')} · ${nombre}">＋ ${t('anadirPlato')}</button>
             </div>`;
           }).join('')}
         </section>`;
@@ -728,86 +726,13 @@ function vistaMenu(el) {
       </div>
     </main>`;
 
-  const ponerValor = (s, platoId) => {
-    if (![...s.options].some(op => op.value === platoId)) {
-      const p = D().platos.find(x => x.id === platoId);
-      if (p) s.add(new Option(p.nombre, p.id));
-    }
-    s.value = platoId;
-  };
-  // Ración (½, 1, 1½) en los huecos fijos: solo para platos preparados
-  const verRacion = s => {
-    const r = s.closest('.fila').querySelector('.racion');
-    if (!r || s.closest('.fila').classList.contains('guarn')) return;
-    const prep = !!D().platos.find(p => p.id === s.value)?.preparado;
-    r.hidden = !prep;
-    if (!prep) r.value = '1';
-  };
-  for (const m of menu) {
-    const s = $(`select[data-dia="${m.dia}"][data-comida="${m.comida}"][data-orden="${m.orden || 'primero'}"]`, el);
-    if (!s) continue;
-    ponerValor(s, m.plato_id);
-    if (m.orden === 'segundo' || m.orden === 'postre') {
-      const bloque = s.closest('.comida');
-      $(`[data-fila="${m.orden}"]`, bloque).classList.add('visible');
-      $(`[data-mas="${m.orden}"]`, bloque).hidden = true;
-    }
-  }
-
-  const guardar = (s, valor) => guardando(async () => {
-    const clave = { semana, dia: Number(s.dataset.dia), comida: s.dataset.comida, orden: s.dataset.orden };
-    await store.remove('menu', clave);
-    if (!valor) return;
-    const fila = { ...clave, plato_id: valor };
-    if (s.closest('.comida').classList.contains('sobras')) fila.sobras = true;
-    const r = s.closest('.fila').querySelector('.racion');
-    if (r && Number(r.value) !== 1) fila.racion = Number(r.value);
-    await store.insert('menu', [fila]);
-  });
-  const actualizarMas = bloque => { $('[data-mas-guarn]', bloque).hidden = $$('.guarns .fila', bloque).length >= MAX_GUARN; };
-  const enlazarFila = fila => {
-    const s = $('select[data-orden]', fila);
-    s.onchange = () => guardar(s, s.value);
-    const r = $('.racion', fila);
-    if (r) r.onchange = () => { if (s.value) guardar(s, s.value); };
-    $('[data-quitar-fila]', fila).onclick = () => {
-      const bloque = fila.closest('.comida');
-      if (s.value) guardar(s, '');
-      if (fila.classList.contains('guarn')) { fila.remove(); actualizarMas(bloque); return; }
-      s.value = '';
-      fila.classList.remove('visible');
-      $(`[data-mas="${fila.dataset.fila}"]`, bloque).hidden = false;
-    };
-  };
-  $$('.fila', el).forEach(f => { if ($('[data-quitar-fila]', f)) enlazarFila(f); else { const s = $('select', f); s.onchange = () => guardar(s, s.value); const r = $('.racion', f); if (r) r.onchange = () => { if (s.value) guardar(s, s.value); }; } });
-  $$('.fila:not(.guarn) select[data-orden]', el).forEach(s => { verRacion(s); s.addEventListener('change', () => verRacion(s)); });
-  for (const m of menu) {
-    const r = $(`.fila:not(.guarn) select[data-dia="${m.dia}"][data-comida="${m.comida}"][data-orden="${m.orden}"]`, el)?.closest('.fila').querySelector('.racion');
-    if (r && !r.hidden) r.value = String(racionDe(m));
-  }
-  $$('[data-mas="segundo"], [data-mas="postre"]', el).forEach(b => b.onclick = () => {
-    const bloque = b.closest('.comida');
-    const o = b.dataset.mas;
-    $(`[data-fila="${o}"]`, bloque).classList.add('visible');
-    b.hidden = true;
-    $(`[data-fila="${o}"] select`, bloque).focus();
-  });
-  $$('[data-mas-guarn]', el).forEach(b => b.onclick = () => {
-    const bloque = b.closest('.comida');
-    const usados = $$('.guarns .fila', bloque).map(f => f.dataset.fila);
-    const libre = HUECOS_GUARN.find(o => !usados.includes(o));
-    if (!libre) return;
-    const tmp = document.createElement('div');
-    tmp.innerHTML = filaGuarn(bloque.dataset.dia, bloque.dataset.comida, libre);
-    const fila = tmp.firstElementChild;
-    $('.guarns', bloque).append(fila);
-    enlazarFila(fila);
-    actualizarMas(bloque);
-    $('select', fila).focus();
-  });
+  const comidaDe = b => { const x = b.closest('.comida').dataset; return { semana, dia: Number(x.dia), comida: x.comida }; };
+  $$('[data-anadir]', el).forEach(b => b.onclick = () => buscarPlato(comidaDe(b)));
+  $$('[data-opciones]', el).forEach(b => b.onclick = () => opcionesComida(comidaDe(b)));
+  $$('.plato-m', el).forEach(b => b.onclick = () => opcionesPlatoMenu({ ...comidaDe(b), orden: b.dataset.orden }));
   $('#listo', el).onclick = () => { editandoMenu = false; copiaMenu = null; render(); };
   // Ezeztatu: deja el menú (de todas las semanas tocadas) como estaba al pulsar Aldatu
-  $('#cancelar', el).onclick = () => guardando(async () => {
+  $('#cancelar', el).onclick = () => cambiarMenu(async () => {
     if (copiaMenu) {
       const clave = rows => JSON.stringify(rows.map(({ hogar_id, ...r }) => JSON.stringify(Object.entries({ racion: 1, sobras: false, ...r }).map(([k, v]) => [k, k === 'racion' ? Number(v) : v]).sort())).sort());
       const semanas = new Set([...copiaMenu, ...D().menu].map(m => m.semana));
@@ -819,45 +744,166 @@ function vistaMenu(el) {
     editandoMenu = false; copiaMenu = null;
     render();
   });
-  // Ojo para ver la ficha del primer o segundo plato elegido
-  $$('[data-ver-sel]', el).forEach(b => {
-    const s = $('select', b.closest('.fila'));
-    const act = () => { b.hidden = !s.value || !!D().platos.find(p => p.id === s.value)?.preparado; };
-    act();
-    s.addEventListener('change', act);
-    b.onclick = () => verPlato(s.value, { semana, dia: Number(s.dataset.dia), comida: s.dataset.comida, orden: s.dataset.orden });
-  });
   $('#copiar', el).onclick = () => elegirSemanaACopiar();
   $('#auto', el).onclick = () => proponerMenu();
-  // Sobras: desde una comida con platos se elige a qué comida de los 7 días siguientes pasan las sobras.
-  // En una comida que ya es de sobras, el botón quita la marca.
-  $$('[data-sobras]', el).forEach(b => b.onclick = () => {
-    const bloque = b.closest('.comida');
-    const dia = Number(bloque.dataset.dia), comida = bloque.dataset.comida;
-    const filtro = { semana, dia, comida };
-    const filas = D().menu.filter(m => store._match(m, filtro));
-    if (bloque.classList.contains('sobras')) return guardando(async () => {
-      await store.reemplazar('menu', filtro, filas.map(m => ({ ...m, sobras: false })));
-      render();
-    });
-    if (!filas.length) return toast(t('sobrasVacia'));
-    elegirDestinoSobras(semana, dia, comida, filas);
-  });
-  // Vaciar una comida o cena entera
-  $$('[data-vaciar-comida]', el).forEach(b => b.onclick = () => guardando(async () => {
-    const bloque = b.closest('.comida');
-    const filtro = { semana, dia: Number(bloque.dataset.dia), comida: bloque.dataset.comida };
-    if (!D().menu.some(m => store._match(m, filtro))) return;
-    if (!confirm(t('confirmVaciarComida', { c: t(filtro.comida), d: t('dias')[filtro.dia - 1] }))) return;
-    await store.remove('menu', filtro);
-    const y = scrollY; render(); scrollTo(0, y);
-  }));
   $('#vaciar', el).onclick = () => guardando(async () => {
     if (!menu.length || !confirm(t('confirmVaciar'))) return;
     await store.remove('menu', { semana });
     render();
   });
   enlazarSemana(el);
+}
+
+// Botón ⋯ de una comida: sobras y vaciar
+function opcionesComida(comida) {
+  const filas = filasComida(comida);
+  const sonSobras = filas.some(m => m.sobras);
+  const { capa, cerrar } = abrirHoja(`
+    <h2>${nombreComida(comida)}</h2>
+    <div class="opciones">
+      <button data-op="sobras">♻️ ${t(sonSobras ? 'quitarSobras' : 'pasarSobras')}</button>
+      <button data-op="vaciar" class="peligro">${t('vaciarComida', { c: t(comida.comida) })}</button>
+    </div>`, nombreComida(comida));
+  $('[data-op="sobras"]', capa).onclick = () => {
+    cerrar();
+    // En una comida que ya es de sobras se quita la marca; si no, se elige a qué comida pasan
+    if (!sonSobras) return elegirDestinoSobras(comida.semana, comida.dia, comida.comida, filas);
+    cambiarMenu(async () => {
+      await store.reemplazar('menu', comida, filasComida(comida).map(m => ({ ...m, sobras: false })));
+      repintarMenu();
+    });
+  };
+  $('[data-op="vaciar"]', capa).onclick = () => {
+    if (!confirm(t('confirmVaciarComida', { c: t(comida.comida), d: t('dias')[comida.dia - 1] }))) return;
+    cerrar();
+    cambiarMenu(async () => { await store.remove('menu', comida); repintarMenu(); });
+  };
+}
+
+// Al tocar un plato ya puesto: ración, cambiar, receta y quitar
+function opcionesPlatoMenu(clave) {
+  const { orden, ...comida } = clave;
+  const fila = () => D().menu.find(m => store._match(m, clave));
+  const m = fila(), p = m && platoPorId(m.plato_id);
+  if (!p) return;
+  const { capa, cerrar } = abrirHoja(`
+    <p class="ficha-tipo">${nombreComida(comida)} · ${etiquetaHueco(comida.comida, orden)}</p>
+    <h2>${esc(p.nombre)}</h2>
+    ${conRacion(m) ? `<div class="op-racion"><span>${t('racion')}</span>${RACIONES.map(r =>
+      `<button data-racion="${r}" aria-pressed="${r === racionDe(m)}">${txtRacion(r)}</button>`).join('')}</div>` : ''}
+    <div class="opciones">
+      <button data-op="cambiar">${t('cambiarPlato')}</button>
+      ${p.tipo === 'guarnicion' || p.preparado ? '' : `<button data-op="receta">${t('verReceta')}</button>`}
+      <button data-op="quitar" class="peligro">${t('quitar')}</button>
+    </div>`, p.nombre);
+  $$('[data-racion]', capa).forEach(b => b.onclick = () => {
+    $$('[data-racion]', capa).forEach(x => x.setAttribute('aria-pressed', x === b));
+    cambiarMenu(async () => {
+      const f = fila();
+      if (f) await store.reemplazar('menu', clave, [{ ...f, racion: Number(b.dataset.racion) }]);
+      repintarMenu();
+    });
+  });
+  $('[data-op="cambiar"]', capa).onclick = () => { cerrar(); buscarPlato(comida, fila()); };
+  const receta = $('[data-op="receta"]', capa);
+  if (receta) receta.onclick = () => { cerrar(); verPlato(p.id, clave); };
+  $('[data-op="quitar"]', capa).onclick = () => { cerrar(); cambiarMenu(async () => { await store.remove('menu', clave); repintarMenu(); }); };
+}
+
+// ---- Buscador de platos a pantalla completa
+// Busca por nombre o ingrediente (en los dos idiomas). Todas las palabras tienen que aparecer.
+// Primero los que empiezan por lo escrito, luego los que lo llevan en el nombre y luego por ingrediente.
+function buscarEnPlatos(platos, q) {
+  const nq = norm(q), palabras = nq.split(/\s+/).filter(Boolean);
+  if (!palabras.length) return platos;
+  const ings = new Map(D().ingredientes.map(i => [i.id, `${norm(i.nombre)} ${norm(nombreEu(i))}`]));
+  const texto = new Map();
+  for (const pi of D().plato_ingredientes) texto.set(pi.plato_id, `${texto.get(pi.plato_id) || ''} ${ings.get(pi.ingrediente_id) || ''}`);
+  const nivel = p => {
+    const n = norm(p.nombre);
+    if (n.startsWith(nq)) return 0;
+    if (palabras.every(w => n.includes(w))) return 1;
+    return palabras.every(w => n.includes(w) || (texto.get(p.id) || '').includes(w)) ? 2 : 9;
+  };
+  return platos.map(p => [p, nivel(p)]).filter(([, k]) => k < 9).sort((a, b) => a[1] - b[1]).map(([p]) => p);
+}
+function resaltar(nombre, q) {
+  const n = norm(nombre), nq = norm(q), i = nq && n.length === nombre.length ? n.indexOf(nq) : -1;
+  return i < 0 ? esc(nombre) : `${esc(nombre.slice(0, i))}<mark>${esc(nombre.slice(i, i + nq.length))}</mark>${esc(nombre.slice(i + nq.length))}`;
+}
+// cambiar: fila del menú que se sustituye (se elige uno y se cierra). Sin ella se pueden añadir varios seguidos.
+function buscarPlato(comida, cambiar = null) {
+  let q = '', filtro = '';
+  const titulo = nombreComida(comida);
+  const { capa, cerrar } = abrirHoja('', titulo, repintarMenu, true);
+  capa.classList.add('buscador');
+  $('.ficha', capa).innerHTML = `
+    <div class="b-cab">
+      <div class="b-tit"><h2>${titulo}</h2><button class="boton-cab ${cambiar ? 'gris' : 'primario'}" data-fin>${t(cambiar ? 'cancelar' : 'hecho')}</button></div>
+      ${cambiar ? `<p class="ayuda">${t('cambiarPor', { n: esc(platoPorId(cambiar.plato_id)?.nombre) })}</p>` : ''}
+      <input type="search" placeholder="${t('buscar')}" aria-label="${t('buscar')}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <div class="b-tipos">${TIPOS.map(tp => `<button class="chip" data-tipo="${tp}" aria-pressed="false">${t('tab.' + tp)}</button>`).join('')}</div>
+    </div>
+    <div class="b-lista"></div>
+    ${cambiar ? '' : '<p class="b-pie" role="status"></p>'}`;
+  const campo = $('input', capa), lista = $('.b-lista', capa);
+  $('[data-fin]', capa).onclick = cerrar;
+
+  const ingsDe = new Map(), nombres = new Map(D().ingredientes.map(i => [i.id, nomIng(i)]));
+  for (const pi of D().plato_ingredientes) if (nombres.has(pi.ingrediente_id)) ingsDe.set(pi.plato_id, [...(ingsDe.get(pi.plato_id) || []), nombres.get(pi.ingrediente_id)]);
+  const fila = (p, sub) => {
+    const puesto = filasComida(comida).some(m => m.plato_id === p.id);
+    return `<li><button data-plato="${p.id}" aria-pressed="${puesto}"><span class="txt"><span>${p.preparado ? '🛒 ' : ''}${estrella(p)}${resaltar(p.nombre, q)}${marcaHC(p)}</span>
+      <small>${esc(sub)}</small></span><span class="b-marca" aria-hidden="true">${puesto ? '✓' : '＋'}</span></button></li>`;
+  };
+  const pintar = () => {
+    const todos = platosOrdenados().filter(p => !filtro || p.tipo === filtro);
+    const ings = p => (ingsDe.get(p.id) || []).join(', ');
+    const conTipo = p => [t('tipo1.' + p.tipo), ings(p)].filter(Boolean).join(' · ');
+    let grupos;
+    if (norm(q)) grupos = [[t('resultados'), buscarEnPlatos(todos, q).map(p => fila(p, conTipo(p)))]];
+    else if (filtro) grupos = [[t('tipos.' + filtro), [...todos].sort((a, b) => !!b.favorito - !!a.favorito).map(p => fila(p, ings(p)))]];
+    else grupos = [
+      [t('favoritos'), todos.filter(p => p.favorito).map(p => fila(p, conTipo(p)))],
+      [t('haceMucho'), platosOlvidados().map(([p, w]) => fila(p, `${t('tipo1.' + p.tipo)} · ${txtHace(w)}`))],
+      ...TIPOS.map(tp => [t('tipos.' + tp), todos.filter(p => p.tipo === tp).map(p => fila(p, ings(p)))]),
+    ];
+    grupos = grupos.filter(([, l]) => l.length);
+    lista.innerHTML = grupos.map(([g, l]) => `<h3 class="sub">${g}</h3><ul>${l.join('')}</ul>`).join('') || `<p class="vacio">${t('noPlatos')}</p>`;
+    $$('[data-tipo]', capa).forEach(b => { const si = b.dataset.tipo === filtro; b.classList.toggle('activo', si); b.setAttribute('aria-pressed', si); });
+    const pie = $('.b-pie', capa), puestos = filasComida(comida).map(m => platoPorId(m.plato_id).nombre);
+    if (pie) pie.innerHTML = puestos.length ? `<span>${t('enEstaComida')}</span> ${esc(puestos.join(', '))}` : `<span>${t('comidaVacia')}</span>`;
+  };
+  const arriba = () => { lista.scrollTop = 0; };
+  campo.oninput = () => { q = campo.value; pintar(); arriba(); };
+  campo.onkeydown = e => { if (e.key === 'Enter') campo.blur(); };
+  $$('[data-tipo]', capa).forEach(b => b.onclick = () => { filtro = filtro === b.dataset.tipo ? '' : b.dataset.tipo; pintar(); arriba(); });
+  lista.addEventListener('touchmove', () => campo.blur(), { passive: true }); // al desplazar se esconde el teclado
+  lista.onclick = e => {
+    const id = e.target.closest('[data-plato]')?.dataset.plato, p = id && platoPorId(id);
+    if (!p) return;
+    cambiarMenu(async () => {
+      if (cambiar) { if (id === cambiar.plato_id || await ponerPlato(comida, p, cambiar)) cerrar(); return; }
+      const ya = filasComida(comida).find(m => m.plato_id === id);
+      if (ya) await store.remove('menu', { ...comida, orden: ya.orden });
+      else if (!await ponerPlato(comida, p)) return;
+      if (q) { q = campo.value = ''; arriba(); }
+      pintar();
+    });
+  };
+  // iOS: el teclado tapa la parte de abajo; la pantalla se ajusta a lo que queda visible
+  const vv = window.visualViewport;
+  if (vv) {
+    const ajustar = () => {
+      if (!capa.isConnected) { vv.removeEventListener('resize', ajustar); vv.removeEventListener('scroll', ajustar); return; }
+      const teclado = innerHeight - vv.height > 100;
+      capa.style.top = teclado ? `${vv.offsetTop}px` : '';
+      capa.style.height = teclado ? `${vv.height}px` : '';
+      capa.classList.toggle('teclado', teclado);
+    };
+    vv.addEventListener('resize', ajustar); vv.addEventListener('scroll', ajustar);
+  }
+  pintar();
 }
 
 // Elegir a qué comida (hasta 7 días después) pasan las sobras de una comida
@@ -1333,9 +1379,7 @@ function vistaPlatos(el) {
   const ingDe = p => D().plato_ingredientes.filter(pi => pi.plato_id === p.id)
     .map(pi => D().ingredientes.find(i => i.id === pi.ingrediente_id)).filter(Boolean);
   let soloFav = sessionStorage.getItem('ms.soloFav') === '1';
-  // "Hace mucho que no lo hacemos": platos que ya se han hecho y llevan 4 semanas o más sin salir
-  const olvidados = D().platos.filter(p => p.tipo !== 'guarnicion').map(p => [p, ultimaVez(p.id)])
-    .filter(([, w]) => w != null && w >= 4).sort((a, b) => (b[0].favorito - a[0].favorito) || b[1] - a[1]).slice(0, 6);
+  const olvidados = platosOlvidados();
   $('#hace-mucho', el).innerHTML = olvidados.length ? `
     <h3 class="sub">⏳ ${t('haceMucho')}</h3>
     <ul class="lista-platos">${olvidados.map(([p, w]) => `<li><a href="#plato/${p.id}">
@@ -2060,7 +2104,7 @@ async function recargar(aviso) {
     await store.load();
     // No repintar si se está escribiendo en un formulario
     const activo = document.activeElement;
-    if (!activo || !['INPUT', 'TEXTAREA'].includes(activo.tagName)) render();
+    if (!$('.buscador') && (!activo || !['INPUT', 'TEXTAREA'].includes(activo.tagName))) render();
   } catch (e) {
     if (aviso) toast(t('sinConexion', { m: e.message }));
   } finally {
@@ -2073,7 +2117,7 @@ function tirarParaRecargar() {
   ptr.id = 'ptr';
   document.body.append(ptr);
   let y0 = null;
-  addEventListener('touchstart', e => { y0 = scrollY <= 0 && !recargando ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener('touchstart', e => { y0 = scrollY <= 0 && !recargando && !$('.ficha-capa') ? e.touches[0].clientY : null; }, { passive: true });
   addEventListener('touchmove', e => {
     if (y0 == null || store.tipo !== 'supabase') return;
     const dy = e.touches[0].clientY - y0;
