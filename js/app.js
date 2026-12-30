@@ -59,13 +59,6 @@ const num = n => Number(n).toLocaleString('es-ES', { maximumFractionDigits: 2 })
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const fecha = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDias = (s, n) => { const d = fecha(s); d.setDate(d.getDate() + n); return iso(d); };
-function semanaInicial() {
-  const hoy = new Date();
-  const lunes = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - ((hoy.getDay() + 6) % 7));
-  // Sábado y domingo se planifica la semana siguiente
-  if (hoy.getDay() === 0 || hoy.getDay() === 6) lunes.setDate(lunes.getDate() + 7);
-  return iso(lunes);
-}
 const mes = d => t('meses')[d.getMonth()];
 function fmtSemana(s) {
   const a = fecha(s), b = fecha(addDias(s, 6));
@@ -83,12 +76,24 @@ function fmtCantidad(q, u) {
   return `${v} ${u}`;
 }
 
-function toast(msg) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.classList.add('show');
+// Aviso abajo. Con `deshacer` lleva un botón «Desegin» y dura más.
+function toast(msg, deshacer = null) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.toggle('con-boton', !!deshacer);
+  if (deshacer) {
+    const b = document.createElement('button');
+    b.textContent = t('deshacer');
+    b.onclick = () => { cerrarToast(); deshacer(); };
+    el.append(b);
+  }
+  el.classList.add('show');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+  toast._t = setTimeout(cerrarToast, deshacer ? 7000 : 2600);
+}
+function cerrarToast() {
+  clearTimeout(toast._t);
+  $('#toast').classList.remove('show');
 }
 
 // ------------------------------------------------------------ Estado
@@ -106,7 +111,7 @@ const guardarCfg = () => localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
 const comensales = () => cfg.adultos + cfg.ninos * cfg.factorNino;
 
 let store;
-let semana = semanaInicial();
+let semana = lunesHoy(); // Menua se abre siempre en la semana de hoy
 let editandoMenu = false;
 let copiaMenu = null; // menú tal como estaba al pulsar Aldatu (para Ezeztatu) // Menú: vista simple (false) o editable (true)
 const D = () => store.data;
@@ -129,6 +134,8 @@ async function iniciarStore() {
 let ocupado = 0; // guardados en curso
 async function guardando(fn) {
   ocupado++;
+  // Tras otro cambio ya no se puede deshacer el anterior
+  if ($('#toast.con-boton.show')) cerrarToast();
   try { await fn(); }
   catch (e) { console.error(e); toast(t('noGuardar', { m: e.message })); }
   finally { ocupado--; }
@@ -149,7 +156,24 @@ function render() {
   v($('#vista'), arg);
   window.scrollTo(0, 0);
 }
-window.addEventListener('hashchange', render);
+const enMenu = () => ['', '#menu'].includes(location.hash);
+// Deja un día de Menua arriba del todo, justo debajo de la cabecera
+function irADia(i) {
+  const dia = $$('#vista .dia')[i];
+  if (dia) scrollTo(0, i ? scrollY + dia.getBoundingClientRect().top - $('header.top').offsetHeight - 12 : 0);
+}
+function irAHoy() {
+  if (enMenu() && semana === lunesHoy()) irADia((new Date().getDay() + 6) % 7);
+}
+// Al entrar y salir de Aldatu se sigue viendo el mismo día
+function renderMismoDia() {
+  const borde = $('header.top').getBoundingClientRect().bottom;
+  const i = $$('#vista .dia').findIndex(d => d.getBoundingClientRect().bottom > borde + 40);
+  const arriba = scrollY < 5;
+  render();
+  if (!arriba) irADia(i < 0 ? 6 : i);
+}
+window.addEventListener('hashchange', () => { render(); irAHoy(); });
 
 function cabeceraSemana(titulo, boton = '') {
   return `
@@ -164,13 +188,13 @@ function cabeceraSemana(titulo, boton = '') {
 }
 function enlazarSemana(el) {
   $$('[data-sem]', el).forEach(b => b.onclick = () => { semana = addDias(semana, 7 * Number(b.dataset.sem)); render(); });
-  $$('[data-sem-hoy]', el).forEach(b => b.onclick = () => { semana = lunesHoy(); render(); });
+  $$('[data-sem-hoy]', el).forEach(b => b.onclick = () => { semana = lunesHoy(); render(); irAHoy(); });
 }
 
 const platosOrdenados = () => [...D().platos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
 // Lunes de la semana de hoy y semanas que han pasado desde la última vez que se puso un plato
-const lunesHoy = () => { const h = new Date(); return iso(new Date(h.getFullYear(), h.getMonth(), h.getDate() - ((h.getDay() + 6) % 7))); };
+function lunesHoy() { const h = new Date(); return iso(new Date(h.getFullYear(), h.getMonth(), h.getDate() - ((h.getDay() + 6) % 7))); }
 function ultimaVez(platoId, hasta = lunesHoy()) {
   const sems = D().menu.filter(m => m.plato_id === platoId && m.semana < hasta).map(m => m.semana);
   if (!sems.length) return null;
@@ -548,7 +572,7 @@ function vistaMenuLectura(el) {
         ${menu.length < 21 ? `<button class="boton" id="auto">✨ ${t('menuAuto')}</button>` : ''}
       </div>
     </main>`;
-  $('#editar', el).onclick = () => { editandoMenu = true; copiaMenu = D().menu.map(m => ({ ...m })); render(); };
+  $('#editar', el).onclick = () => { editandoMenu = true; copiaMenu = D().menu.map(m => ({ ...m })); renderMismoDia(); };
   const auto = $('#auto', el);
   if (auto) auto.onclick = () => proponerMenu();
   const claveDe = b => { if (!b.dataset.clave) return null; const [dia, comida, orden] = b.dataset.clave.split('|'); return { semana, dia: Number(dia), comida, orden }; };
@@ -733,7 +757,7 @@ function vistaMenu(el) {
   $$('[data-anadir]', el).forEach(b => b.onclick = () => buscarPlato(comidaDe(b)));
   $$('[data-opciones]', el).forEach(b => b.onclick = () => opcionesComida(comidaDe(b)));
   $$('.plato-m', el).forEach(b => b.onclick = () => opcionesPlatoMenu({ ...comidaDe(b), orden: b.dataset.orden }));
-  $('#listo', el).onclick = () => { editandoMenu = false; copiaMenu = null; render(); };
+  $('#listo', el).onclick = () => { editandoMenu = false; copiaMenu = null; renderMismoDia(); };
   // Ezeztatu: deja el menú (de todas las semanas tocadas) como estaba al pulsar Aldatu
   $('#cancelar', el).onclick = () => cambiarMenu(async () => {
     if (copiaMenu) {
@@ -745,16 +769,23 @@ function vistaMenu(el) {
       }
     }
     editandoMenu = false; copiaMenu = null;
-    render();
+    renderMismoDia();
   });
   $('#copiar', el).onclick = () => elegirSemanaACopiar();
   $('#auto', el).onclick = () => proponerMenu();
-  $('#vaciar', el).onclick = () => guardando(async () => {
-    if (!menu.length || !confirm(t('confirmVaciar'))) return;
-    await store.remove('menu', { semana });
-    render();
-  });
+  $('#vaciar', el).onclick = () => quitarDelMenu({ semana }, t('semanaVaciada'));
   enlazarSemana(el);
+}
+
+// Quita del menú lo que cumple el filtro (un plato, una comida o la semana) y ofrece deshacerlo
+function quitarDelMenu(filtro, aviso) {
+  return cambiarMenu(async () => {
+    const filas = D().menu.filter(m => store._match(m, filtro)).map(m => ({ ...m }));
+    if (!filas.length) return;
+    await store.remove('menu', filtro);
+    repintarMenu();
+    toast(aviso, () => cambiarMenu(async () => { await store.reemplazar('menu', filtro, filas); repintarMenu(); }));
+  });
 }
 
 // Botón ⋯ de una comida: sobras y vaciar
@@ -777,9 +808,8 @@ function opcionesComida(comida) {
     });
   };
   $('[data-op="vaciar"]', capa).onclick = () => {
-    if (!confirm(t('confirmVaciarComida', { c: t(comida.comida), d: t('dias')[comida.dia - 1] }))) return;
     cerrar();
-    cambiarMenu(async () => { await store.remove('menu', comida); repintarMenu(); });
+    quitarDelMenu(comida, t('comidaVaciada', { c: nombreComida(comida) }));
   };
 }
 
@@ -810,7 +840,7 @@ function opcionesPlatoMenu(clave) {
   $('[data-op="cambiar"]', capa).onclick = () => { cerrar(); buscarPlato(comida, fila()); };
   const receta = $('[data-op="receta"]', capa);
   if (receta) receta.onclick = () => { cerrar(); verPlato(p.id, clave); };
-  $('[data-op="quitar"]', capa).onclick = () => { cerrar(); cambiarMenu(async () => { await store.remove('menu', clave); repintarMenu(); }); };
+  $('[data-op="quitar"]', capa).onclick = () => { cerrar(); quitarDelMenu(clave, t('quitado', { n: p.nombre })); };
 }
 
 // ---- Buscador de platos a pantalla completa
@@ -1704,6 +1734,13 @@ function vistaLista(el) {
       <span class="txt"><span class="nom">${esc(nombre)}</span>${detalle ? `<small>${esc(detalle)}</small>` : ''}</span>
       ${cantidad ? `<span class="cant">${cantidad}</span>` : ''}
     </li>`;
+  const itemIng = e => item(e.ing.id, nomIng(e.ing), fmtCantidad(e.cantidad, e.ing.unidad), [...e.platos].join(', '))
+    .replace('</li>', `<button class="icono a-despensa" data-despensa="${e.ing.id}" aria-label="${t('aDespensa')}" title="${t('aDespensa')}">🏠</button></li>`);
+  const itemExtra = x => item(x.id, x.texto, '', '').replace('</li>', `<button class="icono quitar" data-quitar="${x.id}" aria-label="${t('quitar')}">✕</button></li>`);
+  // Lo ya cogido va junto al final de la lista
+  const porCoger = grupos.map(([s, items]) => [s, items.filter(e => !marcados.has(e.ing.id))]).filter(([, items]) => items.length);
+  const cogidos = [...grupos.flatMap(([, items]) => items).filter(e => marcados.has(e.ing.id)).map(itemIng),
+    ...extras.filter(x => marcados.has(x.id)).map(itemExtra)];
 
   el.innerHTML = `
     ${cabeceraSemana(t('listaCompra'))}
@@ -1714,11 +1751,10 @@ function vistaLista(el) {
       ${grupos.length || grupos.despensa.length ? `<div class="segmentado" role="group">
         <button data-agrupar="seccion" class="${grupos.porTienda ? '' : 'activo'}">${t('porSeccion')}</button>
         <button data-agrupar="tienda" class="${grupos.porTienda ? 'activo' : ''}">${t('porTienda')}</button></div>` : ''}
-      ${grupos.map(([s, items]) => `
+      ${porCoger.map(([s, items]) => `
         <section class="grupo">
           <h3>${esc(grupos.porTienda ? tTienda(s) : tSeccion(s))}</h3>
-          <ul class="tarjeta">${items.map(e => item(e.ing.id, nomIng(e.ing), fmtCantidad(e.cantidad, e.ing.unidad), [...e.platos].join(', '))
-            .replace('</li>', `<button class="icono a-despensa" data-despensa="${e.ing.id}" aria-label="${t('aDespensa')}" title="${t('aDespensa')}">🏠</button></li>`)).join('')}</ul>
+          <ul class="tarjeta">${items.map(itemIng).join('')}</ul>
         </section>`).join('')}
       ${grupos.despensa.length ? `
         <details class="grupo despensa">
@@ -1731,10 +1767,15 @@ function vistaLista(el) {
       <section class="grupo">
         <h3>${t('anadidoMano')}</h3>
         <ul class="tarjeta" id="extras">
-          ${extras.map(x => item(x.id, x.texto, '', '').replace('</li>', `<button class="icono quitar" data-quitar="${x.id}" aria-label="${t('quitar')}">✕</button></li>`)).join('')}
+          ${extras.filter(x => !marcados.has(x.id)).map(itemExtra).join('')}
           <li class="nuevo-extra"><form id="f-extra"><input id="extra" placeholder="${t('extraEj')}" autocomplete="off"><button class="icono" aria-label="${t('anadir')}">＋</button></form></li>
         </ul>
       </section>
+      ${cogidos.length && !ocultar ? `
+        <section class="grupo cogidos">
+          <h3>${t('cogidos', { n: cogidos.length })}</h3>
+          <ul class="tarjeta">${cogidos.join('')}</ul>
+        </section>` : ''}
       <div class="acciones">
         <button class="boton primario" id="compartir">${t('compartirLista')}</button>
         <button class="boton" id="ocultar">${ocultar ? t('mostrarCogido') : t('ocultarCogido')}</button>
@@ -1742,12 +1783,32 @@ function vistaLista(el) {
       </div>
     </main>`;
 
+  // Repinta la lista sin mover la página, sin cerrar la despensa y sin borrar lo que se esté escribiendo
+  const repintar = () => {
+    if (location.hash !== '#lista' || !$('.resumen', el)) return;
+    const y = scrollY, desp = $('details.despensa', el)?.open, campo = $('#extra', el);
+    const texto = campo?.value, foco = document.activeElement === campo;
+    render();
+    if (desp) $('details.despensa')?.setAttribute('open', '');
+    if (texto) $('#extra').value = texto;
+    if (foco) $('#extra').focus({ preventScroll: true });
+    scrollTo(0, y);
+  };
+  // Lo marcado baja al final cuando se deja de tocar un momento, para no mover la lista bajo el dedo
+  let guardandoMarcas = 0, espera = null;
+  const recolocar = () => {
+    clearTimeout(espera);
+    if (!guardandoMarcas) espera = setTimeout(() => { if (!guardandoMarcas && el.contains(main)) repintar(); }, 900);
+  };
+  const main = $('main', el);
   $$('.item[data-id]', el).forEach(li => li.addEventListener('click', async e => {
     if (e.target.closest('[data-quitar],[data-despensa]')) return;
     const id = li.dataset.id;
     const marcar = !marcados.has(id);
     marcar ? marcados.add(id) : marcados.delete(id);
     li.classList.toggle('hecho', marcar);
+    clearTimeout(espera);
+    guardandoMarcas++; ocupado++;
     try {
       if (marcar) await store.insert('lista_marcas', [{ semana, item: id }]);
       else await store.remove('lista_marcas', { semana, item: id });
@@ -1755,7 +1816,8 @@ function vistaLista(el) {
       marcar ? marcados.delete(id) : marcados.add(id);
       li.classList.toggle('hecho', !marcar);
       toast(t('noGuardar', { m: err.message }));
-    }
+    } finally { guardandoMarcas--; ocupado--; }
+    recolocar();
   }));
   $$('[data-agrupar]', el).forEach(b => b.onclick = () => { localStorage.setItem('ms.agrupar', b.dataset.agrupar); render(); });
   $$('[data-despensa]', el).forEach(b => b.onclick = e => { e.stopPropagation(); guardando(async () => {
@@ -1784,8 +1846,13 @@ function vistaLista(el) {
     }, 4000);
   }
   $$('[data-quitar]', el).forEach(b => b.onclick = () => guardando(async () => {
-    await store.remove('lista_extras', { id: b.dataset.quitar });
-    render();
+    const fila = { ...extras.find(x => x.id === b.dataset.quitar) };
+    await store.remove('lista_extras', { id: fila.id });
+    repintar();
+    toast(t('quitado', { n: fila.texto }), () => guardando(async () => {
+      await store.insert('lista_extras', [fila]);
+      if (location.hash === '#lista') { const y = scrollY; render(); scrollTo(0, y); }
+    }));
   }));
   $('#f-extra', el).onsubmit = e => {
     e.preventDefault();
@@ -1798,7 +1865,16 @@ function vistaLista(el) {
     });
   };
   $('#ocultar', el).onclick = () => { localStorage.setItem('ms.ocultar', ocultar ? '0' : '1'); render(); };
-  $('#desmarcar', el).onclick = () => guardando(async () => { await store.remove('lista_marcas', { semana }); render(); });
+  $('#desmarcar', el).onclick = () => guardando(async () => {
+    const sem = semana, filas = D().lista_marcas.filter(x => x.semana === sem).map(x => ({ ...x }));
+    if (!filas.length) return;
+    await store.remove('lista_marcas', { semana: sem });
+    render();
+    toast(t('desmarcado'), () => guardando(async () => {
+      await store.reemplazar('lista_marcas', { semana: sem }, filas);
+      if (location.hash === '#lista') render();
+    }));
+  });
   $('#compartir', el).onclick = async () => {
     const lineas = [t('compraSemana', { s: fmtSemana(semana) })];
     for (const [s, items] of grupos) {
@@ -2107,7 +2183,7 @@ async function recargar(aviso) {
     await store.load();
     // No repintar si se está escribiendo en un formulario
     const activo = document.activeElement;
-    if (!$('.buscador') && (!activo || !['INPUT', 'TEXTAREA'].includes(activo.tagName))) render();
+    if (!$('.buscador') && (!activo || !['INPUT', 'TEXTAREA'].includes(activo.tagName))) { const y = scrollY; render(); scrollTo(0, y); }
   } catch (e) {
     if (aviso) toast(t('sinConexion', { m: e.message }));
   } finally {
@@ -2133,13 +2209,26 @@ function tirarParaRecargar() {
     y0 = null;
     if (dy > 70 && scrollY <= 0) recargar(true); else ptr.classList.remove('visible');
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recargar(false); });
+  // Si la app llevaba abierta desde otro día, Menua vuelve al día de hoy
+  let diaVisto = iso(new Date());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (diaVisto !== iso(new Date())) {
+      diaVisto = iso(new Date());
+      if (enMenu() && !editandoMenu && !$('.ficha-capa')) { semana = lunesHoy(); render(); irAHoy(); }
+    }
+    recargar(false);
+  });
 }
 
 // ------------------------------------------------------------ Arranque
 (async () => {
+  history.scrollRestoration = 'manual'; // que el navegador no mueva la página después de ir a hoy
   await iniciarStore();
   render();
+  irAHoy();
+  // Tocar «Menua» estando ya en Menua también lleva a hoy
+  $('nav.tabs [data-tab="menu"]').addEventListener('click', () => { if (enMenu() && !editandoMenu) { semana = lunesHoy(); render(); irAHoy(); } });
   tirarParaRecargar();
   // En las pantallas de platos, al tocar un campo se selecciona todo su texto para reescribirlo
   document.addEventListener('focusin', e => {
