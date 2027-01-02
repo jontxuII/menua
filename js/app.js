@@ -584,7 +584,7 @@ function diasTema(editar) {
     || filasComida({ semana, dia: i + 1, comida: c }).map(m => platoPorId(m.plato_id).nombre).join(', ') || t('libre'));
   const comidaL = (i, c) => {
     const filas = filasComida({ semana, dia: i + 1, comida: c });
-    return `<div class="comida-l ${filas.some(m => m.sobras) ? 'sobras' : ''}"><span class="etq">${t(c)}${filas.some(m => m.sobras) ? `<small>${t('sobras')}</small>` : ''}</span>${filas.length ? `<ul>${filas.map(m => {
+    return `<div class="comida-l"><span class="etq">${t(c)}</span>${filas.length ? `<ul>${filas.map(m => {
       const p = platoPorId(m.plato_id), extra = notaPlato(m), con = `${mesa ? imgPlato(p) : ''}<span class="nom">${esc(p.nombre)}${extra}</span>`;
       return `<li class="${p.tipo}">${p.tipo === 'guarnicion' || p.preparado ? `<span class="it">${con}</span>`
         : `<button class="it" data-ver="${p.id}" data-clave="${m.dia}|${m.comida}|${m.orden || 'primero'}">${con}</button>`}</li>`;
@@ -622,9 +622,10 @@ function enlazarDias(el) {
   });
   ponerFotos(el);
 }
-// (½) y (5 pertsona) detrás del nombre del plato
+// (½), (5 pertsona) y la marca de sobras detrás del nombre del plato
 const notaPlato = m => (racionDe(m) !== 1 ? ` <small class="racion">(${txtRacion(racionDe(m))})</small>` : '')
-  + (Number(m.personas) ? ` <small class="racion">(${t('nPersonas', { n: num(m.personas) })})</small>` : '');
+  + (Number(m.personas) ? ` <small class="racion">(${t('nPersonas', { n: num(m.personas) })})</small>` : '')
+  + (m.sobras ? ` <small class="marca-sobras">${emo('♻️')}${t('sobras')}</small>` : '');
 
 // Comprobación del día: mínimos de hidratos, verdura y proteína (comida + cena)
 function checksDia(dia) {
@@ -664,8 +665,7 @@ function vistaMenuLectura(el) {
         <h2>${dia} <small>${fecha(f).getDate()} ${mes(fecha(f))}</small>${checksDia(i + 1)}</h2>
         ${COMIDAS.map(c => {
           const l = lineas(i + 1, c);
-          const sob = menu.some(m => m.dia === i + 1 && m.comida === c && m.sobras);
-          return `<div class="comida-l ${sob ? 'sobras' : ''}"><span class="etq">${t(c)}${sob ? `<small>♻️ ${t('sobras')}</small>` : ''}</span>${l ? `<ul>${l}</ul>` : '<span class="nada">—</span>'}</div>`;
+          return `<div class="comida-l"><span class="etq">${t(c)}</span>${l ? `<ul>${l}</ul>` : '<span class="nada">—</span>'}</div>`;
         }).join('')}
       </section>`;
   }).join('');
@@ -817,7 +817,6 @@ async function ponerPlato(comida, p, cambiar = null) {
   const fila = { ...comida, orden, plato_id: p.id };
   if (cambiar?.personas) fila.personas = cambiar.personas;
   if (cambiar && racionDe(cambiar) !== 1 && conRacion(fila)) fila.racion = racionDe(cambiar);
-  if (filasComida(comida).some(m => m.sobras)) fila.sobras = true;
   await store.reemplazar('menu', { ...comida, orden }, [fila]);
   if (cambiar && cambiar.orden !== orden) await store.remove('menu', { ...comida, orden: cambiar.orden });
   return true;
@@ -834,7 +833,7 @@ function comidaEditar(i, c) {
   const nombre = nombreComida({ dia: i + 1, comida: c });
   return `
   <div class="comida" data-dia="${i + 1}" data-comida="${c}">
-    <div class="comida-tit"><span>${t(c)}${filas.some(m => m.sobras) ? `<small>${emo('♻️')}${t('sobras')}</small>` : ''}</span>
+    <div class="comida-tit"><span>${t(c)}</span>
       ${filas.length ? `<button class="mas-op" data-opciones aria-label="${t('masOpciones')} · ${nombre}">⋯</button>` : ''}</div>
     <div class="platos-m">${filas.map(m => `
     <button class="plato-m" data-orden="${m.orden}">${tema() === 'mesa' ? imgPlato(platoPorId(m.plato_id)) : ''}<span class="etq">${etiquetaPlato(m, filas)}</span>
@@ -905,21 +904,15 @@ function quitarDelMenu(filtro, aviso) {
 // Botón ⋯ de una comida: sobras y vaciar
 function opcionesComida(comida) {
   const filas = filasComida(comida);
-  const sonSobras = filas.some(m => m.sobras);
   const { capa, cerrar } = abrirHoja(`
     <h2>${nombreComida(comida)}</h2>
     <div class="opciones">
-      <button data-op="sobras">${emo('♻️')}${t(sonSobras ? 'quitarSobras' : 'pasarSobras')}</button>
+      <button data-op="sobras">${emo('♻️')}${t('pasarSobras')}</button>
       <button data-op="vaciar" class="peligro">${t('vaciarComida', { c: t(comida.comida) })}</button>
     </div>`, nombreComida(comida));
   $('[data-op="sobras"]', capa).onclick = () => {
     cerrar();
-    // En una comida que ya es de sobras se quita la marca; si no, se elige a qué comida pasan
-    if (!sonSobras) return elegirDestinoSobras(comida.semana, comida.dia, comida.comida, filas);
-    cambiarMenu(async () => {
-      await store.reemplazar('menu', comida, filasComida(comida).map(m => ({ ...m, sobras: false })));
-      repintarMenu();
-    });
+    elegirSobras(comida, filas);
   };
   $('[data-op="vaciar"]', capa).onclick = () => {
     cerrar();
@@ -941,6 +934,7 @@ function opcionesPlatoMenu(clave) {
     <div class="opciones">
       <button data-op="cambiar">${t('cambiarPlato')}</button>
       ${p.tipo === 'guarnicion' || p.preparado ? '' : `<button data-op="receta">${t('verReceta')}</button>`}
+      ${m.sobras ? `<button data-op="sin-sobras">${t('quitarSobras')}</button>` : ''}
       <button data-op="quitar" class="peligro">${t('quitar')}</button>
     </div>`, p.nombre);
   $$('[data-racion]', capa).forEach(b => b.onclick = () => {
@@ -952,6 +946,15 @@ function opcionesPlatoMenu(clave) {
     });
   });
   $('[data-op="cambiar"]', capa).onclick = () => { cerrar(); buscarPlato(comida, fila()); };
+  const sinSobras = $('[data-op="sin-sobras"]', capa);
+  if (sinSobras) sinSobras.onclick = () => {
+    cerrar();
+    cambiarMenu(async () => {
+      const f = fila();
+      if (f) await store.reemplazar('menu', clave, [{ ...f, sobras: false }]);
+      repintarMenu();
+    });
+  };
   const receta = $('[data-op="receta"]', capa);
   if (receta) receta.onclick = () => { cerrar(); verPlato(p.id, clave); };
   $('[data-op="quitar"]', capa).onclick = () => { cerrar(); quitarDelMenu(clave, t('quitado', { n: p.nombre })); };
@@ -1054,8 +1057,25 @@ function buscarPlato(comida, cambiar = null) {
   pintar();
 }
 
-// Elegir a qué comida (hasta 7 días después) pasan las sobras de una comida
-function elegirDestinoSobras(sem, dia, comida, filas) {
+// ---- Sobras: 1) qué platos han sobrado, 2) a qué comida pasan, 3) si ya tiene platos, añadir o reemplazar
+function elegirSobras(comida, filas) {
+  if (filas.length === 1) return elegirDestinoSobras(comida, filas);
+  const { capa, cerrar } = abrirHoja(`
+    <h2>${emo('♻️')}${t('queSobro')}</h2>
+    <p class="ayuda">${nombreComida(comida)}</p>
+    <div class="marcar">${filas.map((m, i) => `
+      <button data-sobra="${i}" aria-pressed="false"><span class="casilla" aria-hidden="true"></span><span>${esc(platoPorId(m.plato_id).nombre)}</span></button>`).join('')}</div>
+    <button class="boton primario" data-seguir disabled>${t('elegirDia')}</button>`, t('queSobro'));
+  const marcados = () => filas.filter((m, i) => $(`[data-sobra="${i}"]`, capa).getAttribute('aria-pressed') === 'true');
+  $$('[data-sobra]', capa).forEach(b => b.onclick = () => {
+    b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
+    $('[data-seguir]', capa).disabled = !marcados().length;
+  });
+  $('[data-seguir]', capa).onclick = () => { const m = marcados(); cerrar(); elegirDestinoSobras(comida, m); };
+}
+
+// Elegir a qué comida (hasta 7 días después) pasan las sobras
+function elegirDestinoSobras({ semana: sem, dia, comida }, filas) {
   const origen = addDias(sem, dia - 1);
   const huecos = [];
   for (let k = 0; k <= 7; k++) {
@@ -1064,39 +1084,69 @@ function elegirDestinoSobras(sem, dia, comida, filas) {
       if (k === 0 && (c === comida || comida === 'cena')) continue; // solo comidas posteriores
       if (k === 7 && comida === 'comida' && c === 'cena') continue; // como mucho una semana
       const d = (fecha(f).getDay() + 6) % 7 + 1;
-      huecos.push({ semana: addDias(f, -(d - 1)), dia: d, comida: c, f });
+      huecos.push({ semana: addDias(f, -(d - 1)), dia: d, comida: c });
     }
   }
-  const nombresDe = h => D().menu.filter(m => m.semana === h.semana && m.dia === h.dia && m.comida === h.comida)
-    .map(m => D().platos.find(p => p.id === m.plato_id)?.nombre).filter(Boolean);
-  const platos = [...new Set(filas.map(m => D().platos.find(p => p.id === m.plato_id)?.nombre).filter(Boolean))];
   const { capa, cerrar } = abrirHoja(`
-    <h2>♻️ ${t('sobrasTitulo')}</h2>
-    <p class="ayuda">${esc(platos.join(', '))}</p>
+    <h2>${emo('♻️')}${t('sobrasTitulo')}</h2>
+    <p class="ayuda">${nombresPlatos(filas)}</p>
     <ul class="lista-semanas">${huecos.map((h, i) => {
-      const ya = nombresDe(h);
-      return `<li><button data-destino="${i}"><strong>${t('dias')[h.dia - 1]} ${fecha(h.f).getDate()} ${mes(fecha(h.f))} · ${t(h.comida)}</strong>
-        <small>${ya.length ? esc(ya.join(', ')) : t('libre')}</small></button></li>`;
+      const f = addDias(h.semana, h.dia - 1);
+      return `<li><button data-destino="${i}"><strong>${t('dias')[h.dia - 1]} ${fecha(f).getDate()} ${mes(fecha(f))} · ${t(h.comida)}</strong>
+        <small>${nombresPlatos(filasComida(h)) || t('libre')}</small></button></li>`;
     }).join('')}</ul>`, t('sobrasTitulo'));
-  $$('[data-destino]', capa).forEach(btn => btn.onclick = () => guardando(async () => {
-    const h = huecos[Number(btn.dataset.destino)];
-    const destino = { semana: h.semana, dia: h.dia, comida: h.comida };
-    if (nombresDe(h).length && !confirm(t('sobrasSustituir'))) return;
-    const nuevas = [];
-    for (const m of filas) {
-      const p = D().platos.find(x => x.id === m.plato_id);
-      let orden = m.orden;
-      if (orden === 'postre' || p?.tipo === 'postre') orden = 'postre';
-      else if (!esGuarn(orden)) orden = h.comida === 'comida' ? (p?.tipo === 'primero' ? 'primero' : 'segundo') : 'primero';
-      if (nuevas.some(x => x.orden === orden)) orden = HUECOS_GUARN.find(o => !nuevas.some(x => x.orden === o));
-      if (!orden) continue;
-      nuevas.push({ ...destino, orden, plato_id: m.plato_id, racion: racionDe(m), sobras: true });
-    }
-    await store.reemplazar('menu', destino, nuevas);
+  $$('[data-destino]', capa).forEach(b => b.onclick = () => {
+    const destino = huecos[Number(b.dataset.destino)];
     cerrar();
-    toast(t('sobrasPasadas', { d: `${t('dias')[h.dia - 1]} · ${t(h.comida)}` }));
-    render();
-  }));
+    if (filasComida(destino).length) preguntarSobras(destino, filas);
+    else pasarSobras(destino, filas, true);
+  });
+}
+const nombresPlatos = filas => esc(filas.map(m => platoPorId(m.plato_id).nombre).join(', '));
+
+// La comida elegida ya tiene platos: se ve cómo quedaría en cada caso
+function preguntarSobras(destino, filas) {
+  const titulo = t('yaTienePlatos', { c: nombreComida(destino) });
+  const ahora = filasComida(destino), suma = filasSobras(destino, filas, ahora);
+  const queda = suma && [...ahora.filter(m => !suma.some(x => x.orden === m.orden)), ...suma];
+  const { capa, cerrar } = abrirHoja(`
+    <h2>${titulo}</h2>
+    <p class="ayuda">${t('ahoraHay')} ${nombresPlatos(ahora)}</p>
+    <div class="elegir">
+      <button class="primario" data-modo="anadir" ${suma ? '' : 'disabled'}><b>${t('anadir')}</b><small>${suma ? `${t('quedaria')} ${nombresPlatos(queda)}` : t('comidaLlena')}</small></button>
+      <button data-modo="reemplazar"><b>${t('reemplazar')}</b><small>${t('quedaria')} ${nombresPlatos(filas)}</small></button>
+      <button data-modo=""><b>${t('cancelar')}</b></button>
+    </div>`, titulo);
+  $$('[data-modo]', capa).forEach(b => b.onclick = () => {
+    cerrar();
+    if (b.dataset.modo) pasarSobras(destino, filas, b.dataset.modo === 'reemplazar');
+  });
+}
+
+// Filas del menú para poner las sobras junto a los platos que ya hay. null = no caben.
+// Si el plato ya estaba en esa comida no se repite: pasa a ser sobras.
+function filasSobras(destino, filas, ahora) {
+  const nuevas = [];
+  for (const m of filas) {
+    const ocupadas = [...ahora, ...nuevas];
+    const orden = ocupadas.find(x => x.plato_id === m.plato_id)?.orden || huecoPara(platoPorId(m.plato_id), destino.comida, ocupadas);
+    if (!orden) return null;
+    if (nuevas.some(x => x.orden === orden)) continue;
+    nuevas.push({ ...destino, orden, plato_id: m.plato_id, racion: racionDe(m), sobras: true });
+  }
+  return nuevas;
+}
+function pasarSobras(destino, filas, reemplazar) {
+  return cambiarMenu(async () => {
+    const nuevas = filasSobras(destino, filas, reemplazar ? [] : filasComida(destino));
+    if (!nuevas) return toast(t('comidaLlena'));
+    // Al añadir solo se tocan los huecos que ocupan las sobras
+    const claves = reemplazar ? [destino] : nuevas.map(({ orden }) => ({ ...destino, orden }));
+    const antes = claves.map(k => D().menu.filter(m => store._match(m, k)).map(m => ({ ...m })));
+    const poner = async listas => { for (const [i, k] of claves.entries()) await store.reemplazar('menu', k, listas[i]); repintarMenu(); };
+    await poner(reemplazar ? [nuevas] : nuevas.map(m => [m]));
+    toast(t('sobrasPasadas', { d: nombreComida(destino) }), () => cambiarMenu(() => poner(antes)));
+  });
 }
 
 // Copiar a esta semana el menú de otra semana que ya esté hecha
