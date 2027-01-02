@@ -1,6 +1,6 @@
 // Guarda la app en caché para que abra rápido y funcione sin conexión.
 // Sube VERSION cada vez que publiques cambios.
-const VERSION = 'v46';
+const VERSION = 'v47';
 const ARCHIVOS = [
   './', 'index.html', 'manifest.json', 'css/styles.css', 'js/app.js', 'js/store.js', 'js/config.js', 'js/i18n.js', 'js/nutricion.js', 'js/ingredientes-base.js', 'js/temporada.js', 'js/dibujos.js', 'css/temas.css',
   'icons/apple-180.png', 'icons/icono-192.png', 'icons/icono-512.png', 'icons/icono-maskable-512.png',
